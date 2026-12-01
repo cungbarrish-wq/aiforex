@@ -9,13 +9,63 @@ app.use(express.json());
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const TWELVEDATA_API_KEY = process.env.TWELVEDATA_API_KEY;
 
-// ១. មុខងារទាញទិន្នន័យទៀន (OHLC) ពិតប្រាកដ
+// ១. មុខងារគណនា EMA 50
+function calculateEMA(candles, period = 50) {
+  if (candles.length < period) return null;
+  const k = 2 / (period + 1);
+  // ចាប់ផ្ដើមដោយ SMA ៥០ ដើមដំបូង
+  let ema = candles.slice(0, period).reduce((sum, c) => sum + c.close, 0) / period;
+  for (let i = period; i < candles.length; i++) {
+    ema = candles[i].close * k + ema * (1 - k);
+  }
+  return Number(ema.toFixed(4));
+}
+
+// ២. មុខងារគណនា Stochastic Oscillator (14, 3, 3)
+function calculateStochastic(candles, kPeriod = 14, smoothK = 3, dPeriod = 3) {
+  if (candles.length < kPeriod + smoothK + dPeriod) return null;
+
+  // គណនា Raw %K
+  const rawK = [];
+  for (let i = kPeriod - 1; i < candles.length; i++) {
+    const slice = candles.slice(i - kPeriod + 1, i + 1);
+    const highestHigh = Math.max(...slice.map(c => c.high));
+    const lowestLow = Math.min(...slice.map(c => c.low));
+    const val = highestHigh === lowestLow
+      ? 50
+      : ((candles[i].close - lowestLow) / (highestHigh - lowestLow)) * 100;
+    rawK.push(val);
+  }
+
+  // គណនា Smoothed %K (3-period SMA of rawK)
+  const kLine = [];
+  for (let i = smoothK - 1; i < rawK.length; i++) {
+    const avg = rawK.slice(i - smoothK + 1, i + 1).reduce((a, b) => a + b, 0) / smoothK;
+    kLine.push(avg);
+  }
+
+  // គណនា %D (3-period SMA of kLine)
+  const dLine = [];
+  for (let i = dPeriod - 1; i < kLine.length; i++) {
+    const avg = kLine.slice(i - dPeriod + 1, i + 1).reduce((a, b) => a + b, 0) / dPeriod;
+    dLine.push(avg);
+  }
+
+  const latestK = Number(kLine[kLine.length - 1].toFixed(2));
+  const latestD = Number(dLine[dLine.length - 1].toFixed(2));
+  let status = 'Neutral';
+  if (latestK >= 80 && latestD >= 80) status = 'Overbought (តំបន់លក់)';
+  else if (latestK <= 20 && latestD <= 20) status = 'Oversold (តំបន់ទិញ)';
+
+  return { k: latestK, d: latestD, status };
+}
+
+// ៣. មុខងារទាញទិន្នន័យទៀន ១០០ ដើម (OHLC) ពិតប្រាកដ
 async function fetchCandles(symbol, tf) {
-  // បើជា BTCUSD ទាញពី Binance (ឥតគិតថ្លៃ មិនបាច់ប្រើ API Key)
   if (symbol === 'BTCUSD') {
     const tfMap = { '5': '5m', '15': '15m', '60': '1h', '240': '4h', 'D': '1d' };
     const interval = tfMap[tf] || '15m';
-    const url = `https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=30`;
+    const url = `https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${interval}&limit=100`;
     const res = await fetch(url);
     const data = await res.json();
     return data.map(c => ({
@@ -27,12 +77,11 @@ async function fetchCandles(symbol, tf) {
     }));
   }
 
-  // បើជា XAUUSD ឬ Forex ទាញពី Twelve Data API
-  const tdSymbol = symbol === 'XAUUSD' ? 'XAU/USD' : `${symbol.slice(0,3)}/${symbol.slice(3)}`;
+  const tdSymbol = symbol === 'XAUUSD' ? 'XAU/USD' : `${symbol.slice(0, 3)}/${symbol.slice(3)}`;
   const tfMap = { '5': '5min', '15': '15min', '60': '1h', '240': '4h', 'D': '1day' };
   const interval = tfMap[tf] || '15min';
-  const url = `https://api.twelvedata.com/time_series?symbol=${tdSymbol}&interval=${interval}&outputsize=30&apikey=${TWELVEDATA_API_KEY}`;
-  
+  const url = `https://api.twelvedata.com/time_series?symbol=${tdSymbol}&interval=${interval}&outputsize=100&apikey=${TWELVEDATA_API_KEY}`;
+
   const res = await fetch(url);
   const data = await res.json();
   if (!data.values) throw new Error(data.message || 'មិនអាចទាញទិន្នន័យទីផ្សារបានទេ');
@@ -46,33 +95,47 @@ async function fetchCandles(symbol, tf) {
   }));
 }
 
-// ២. Endpoint សម្រាប់ Frontend ហៅមកវិភាគ
+// ៤. Endpoint សម្រាប់ Frontend ហៅមកវិភាគ
 app.post('/api/analyze', async (req, res) => {
   try {
     const { symbol, timeframe } = req.body;
     const candles = await fetchCandles(symbol, timeframe);
     const lastPrice = candles[candles.length - 1].close;
 
-    const prompt = `
-You are an expert institutional trader specializing in Price Action, Smart Money Concepts (FVG, Liquidity, Structure), and Risk Management.
-Analyze the following last 30 OHLC candles for ${symbol} on timeframe ${timeframe} (Current Price: ${lastPrice}):
-${JSON.stringify(candles)}
+    // គណនា Indicators លើទៀន ១០០ ដើម
+    const ema50 = calculateEMA(candles, 50);
+    const stoch = calculateStochastic(candles, 14, 3, 3);
+    const trendVsEma = ema50 ? (lastPrice > ema50 ? 'Bullish (Price above EMA 50)' : 'Bearish (Price below EMA 50)') : 'N/A';
 
-Return ONLY a valid JSON object with this exact structure (no markdown, no extra text):
+    // ផ្ញើតែទៀន ៣០ ដើមចុងក្រោយ + តម្លៃ Indicators ឱ្យ Gemini ដើម្បីឱ្យវិភាគលឿន និងច្បាស់
+    const recentCandles = candles.slice(-30);
+
+    const prompt = `
+You are an expert institutional trader specializing in Smart Money Concepts (FVG, Liquidity, Market Structure), EMA 50 Trend Filtering, and Stochastic (14,3,3) momentum confirmation.
+
+Analyze ${symbol} on timeframe ${timeframe}:
+- Current Price: ${lastPrice}
+- EMA 50: ${ema50} (${trendVsEma})
+- Stochastic (14,3,3): %K = ${stoch?.k}, %D = ${stoch?.d} (${stoch?.status})
+- Last 30 OHLC Candles:
+${JSON.stringify(recentCandles)}
+
+Rules:
+1. Prioritize setups aligned with EMA 50 trend and Stochastic confirmation (e.g., avoid buying if Stochastic is heavily Overbought unless strong breakout).
+2. Return ONLY a valid JSON object with this exact structure (no markdown, no extra text):
 {
   "dir": "BUY" or "SELL",
-  "bias": "Short 3-5 word setup title (e.g. Bullish FVG Retest)",
+  "bias": "Short 3-5 word setup title (e.g. Bullish EMA50 + FVG)",
   "entry": number,
   "sl": number,
   "tp1": number,
   "tp2": number,
   "tp3": number,
   "rr": "1 : X.X",
-  "caution": "2 short bullet points in Khmer language separated by <br> explaining key risks or confirmation needed"
+  "caution": "2 short bullet points in Khmer language separated by <br> mentioning EMA 50 (${ema50}), Stochastic (%K:${stoch?.k}/%D:${stoch?.d}), and key risks"
 }
 `;
 
-    // ជំនួសផ្នែក fetch(geminiUrl, ...) ក្នុង server.js
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${GEMINI_API_KEY}`;
     let aiData;
 
@@ -86,14 +149,19 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no extra
         })
       });
       aiData = await aiRes.json();
-      if (aiData.candidates) break; // បើជោគជ័យ ឈប់ Loop ភ្លាម
-      if (attempt < 3) await new Promise(r => setTimeout(r, 2500)); // រង់ចាំ 2.5 វិនាទី រួចសាកម្ដងទៀត
+      if (aiData.candidates) break;
+      if (attempt < 3) await new Promise(r => setTimeout(r, 2500));
     }
 
     if (!aiData.candidates) throw new Error(aiData.error?.message || 'Gemini API Error');
 
     const plan = JSON.parse(aiData.candidates[0].content.parts[0].text);
-    res.json({ success: true, lastPrice, plan });
+    res.json({
+      success: true,
+      lastPrice,
+      indicators: { ema50, stoch },
+      plan
+    });
 
   } catch (err) {
     console.error(err);
