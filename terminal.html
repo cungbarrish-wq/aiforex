@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Algo Quant Terminal — TradingView + Backend Engine</title>
+  <title>Algo Quant Terminal — Dual Chart + Backend Engine</title>
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
       --bg-main: #0b0e14;
@@ -46,12 +47,12 @@
     }
     .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
     .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
-    .tf-group { display: flex; gap: 3px; background: var(--bg-card); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
-    .tf-btn {
+    .tf-group, .mode-group { display: flex; gap: 3px; background: var(--bg-card); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .tf-btn, .mode-btn {
       background: transparent; border: none; color: var(--text-muted);
       padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .tf-btn.active, .tf-btn:hover { background: var(--blue-bg); color: var(--blue); }
+    .tf-btn.active, .tf-btn:hover, .mode-btn.active, .mode-btn:hover { background: var(--blue-bg); color: var(--blue); }
     .btn-action {
       background: var(--blue); color: #fff; border: none; padding: 7px 12px;
       border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s;
@@ -77,9 +78,19 @@
     .watch-sym { font-weight: 700; font-size: 13px; }
     .watch-name { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 
-    /* Center TradingView Chart */
-    .chart-area { position: relative; background: #000; display: flex; flex-direction: column; }
-    #tv_chart_container { width: 100%; height: 100%; }
+    /* Center Chart Area */
+    .chart-area { position: relative; background: #0b0e14; display: flex; flex-direction: column; }
+    #algo_chart_wrapper, #tv_chart_container { width: 100%; height: 100%; }
+    #tv_chart_container { display: none; }
+    .chart-overlay {
+      position: absolute; top: 10px; left: 12px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none;
+    }
+    .pill {
+      background: rgba(17, 22, 34, 0.88); border: 1px solid var(--border);
+      padding: 4px 9px; border-radius: 6px; font-size: 11px; color: var(--text-muted);
+    }
+    .pill strong { color: var(--text-primary); }
 
     /* Right Panel */
     .sidebar-right { background: var(--bg-panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 16px; }
@@ -155,6 +166,12 @@
     </div>
 
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <!-- Chart Mode Switcher -->
+      <div class="mode-group">
+        <button class="mode-btn active" id="btnModeAlgo" onclick="switchChartMode('algo')">📊 Algo Chart</button>
+        <button class="mode-btn" id="btnModeTV" onclick="switchChartMode('tv')">✏️ TradingView</button>
+      </div>
+
       <div class="tf-group" id="tfGroup">
         <button class="tf-btn" data-tf="5">5m</button>
         <button class="tf-btn active" data-tf="15">15m</button>
@@ -175,10 +192,30 @@
         <span style="color: var(--green);">● LIVE</span>
       </div>
       <div id="watchlistContainer"></div>
+      <div style="padding:12px; font-size:11px; color:var(--text-muted); line-height:1.5;">
+        <strong style="color:var(--text-primary);">Algo Chart Legend:</strong><br>
+        <span style="color:#3b82f6;">━━</span> EMA 50 &amp; Entry<br>
+        <span style="color:#f59e0b;">━━</span> EMA 200<br>
+        <span style="color:#10b981;">▲</span> BUY / TP1–TP3<br>
+        <span style="color:#ef4444;">▼</span> SELL / Stop Loss
+      </div>
     </aside>
 
-    <!-- Center: Full TradingView Chart with Drawing Tools -->
+    <!-- Center: Dual Chart Area -->
     <section class="chart-area">
+      <!-- Mode 1: Algo Chart (Auto Entry, SL, TP, EMA, Arrows) -->
+      <div id="algo_chart_wrapper">
+        <div class="chart-overlay">
+          <div class="pill">Asset: <strong id="ovSym">XAUUSD</strong></div>
+          <div class="pill">EMA 50: <strong id="ovEma50" style="color:#3b82f6;">--</strong></div>
+          <div class="pill">EMA 200: <strong id="ovEma200" style="color:#f59e0b;">--</strong></div>
+          <div class="pill">Stoch: <strong id="ovStoch">--</strong></div>
+          <div class="pill">RSI: <strong id="ovRsi">--</strong></div>
+        </div>
+        <div id="algo_chart_container" style="width:100%; height:100%;"></div>
+      </div>
+
+      <!-- Mode 2: TradingView Widget (Manual Drawing Tools) -->
       <div id="tv_chart_container"></div>
     </section>
 
@@ -193,9 +230,9 @@
         <div class="signal-header">
           <div>
             <div style="font-size:11px; color:var(--text-muted);">CONFLUENCE SCORE: <strong id="scoreText" style="color:#fff;">--</strong></div>
-            <div id="signalBias" style="font-size:14px; font-weight:700; margin-top:2px;">ចុច Auto Indicator ឬ AI</div>
+            <div id="signalBias" style="font-size:14px; font-weight:700; margin-top:2px;">កំពុងទាញទិន្នន័យ...</div>
           </div>
-          <span id="signalBadge" class="badge badge-wait">READY</span>
+          <span id="signalBadge" class="badge badge-wait">WAIT</span>
         </div>
 
         <div class="levels-grid">
@@ -225,7 +262,6 @@
           </div>
         </div>
 
-        <!-- Strategy Breakdown -->
         <div class="strategy-box">
           <div style="font-weight:700; margin-bottom:6px; color:var(--text-primary);">📊 លទ្ធផលយុទ្ធសាស្ត្រទាំង ៤</div>
           <div class="strat-row"><span>1. EMA 50/200 Trend</span><strong id="stEma">--</strong></div>
@@ -234,13 +270,11 @@
           <div class="strat-row"><span>4. RSI (14) Momentum</span><strong id="stRsi">--</strong></div>
         </div>
 
-        <!-- AI Caution Box -->
         <div id="aiCautionBox" class="ai-caution-box">
           <strong>🤖 Gemini AI Caution Flags</strong>
           <div id="aiCautionText"></div>
         </div>
 
-        <!-- Risk Calculator -->
         <div class="calc-box">
           <div style="font-size:12px; font-weight:700;">Risk Calculator</div>
           <div class="calc-row">
@@ -283,9 +317,42 @@
 
     let currentAsset = ASSETS[0];
     let currentTF = '15';
+    let currentMode = 'algo'; // 'algo' or 'tv'
     let currentPlan = null;
+    let priceLines = [];
 
-    // 1. Load Full TradingView Chart with Left Drawing Toolbar
+    // 1. Setup Lightweight Chart (Algo Mode)
+    const algoEl = document.getElementById('algo_chart_container');
+    const chart = LightweightCharts.createChart(algoEl, {
+      layout: { background: { color: '#0b0e14' }, textColor: '#8a96ad' },
+      grid: { vertLines: { color: '#161d2d' }, horzLines: { color: '#161d2d' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#232d42' },
+      timeScale: { borderColor: '#232d42', timeVisible: true, secondsVisible: false }
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#10b981', downColor: '#ef4444',
+      borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444'
+    });
+    const ema50Series = chart.addLineSeries({ color: '#3b82f6', lineWidth: 2, priceLineVisible: false });
+    const ema200Series = chart.addLineSeries({ color: '#f59e0b', lineWidth: 2, priceLineVisible: false });
+
+    new ResizeObserver(() => {
+      chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
+    }).observe(algoEl);
+
+    // Switch between Algo Chart and TradingView
+    function switchChartMode(mode) {
+      currentMode = mode;
+      document.getElementById('btnModeAlgo').classList.toggle('active', mode === 'algo');
+      document.getElementById('btnModeTV').classList.toggle('active', mode === 'tv');
+      document.getElementById('algo_chart_wrapper').style.display = mode === 'algo' ? 'block' : 'none';
+      document.getElementById('tv_chart_container').style.display = mode === 'tv' ? 'block' : 'none';
+      if (mode === 'tv') loadTVChart();
+      else chart.timeScale().fitContent();
+    }
+
     function loadTVChart() {
       document.getElementById('tv_chart_container').innerHTML = '';
       new TradingView.widget({
@@ -298,11 +365,73 @@
         locale: "en",
         toolbar_bg: "#111622",
         enable_publishing: false,
-        hide_side_toolbar: false, // បង្ហាញឧបករណ៍គូសវាសខាងឆ្វេងពេញលេញ
+        hide_side_toolbar: false,
         allow_symbol_change: true,
         studies: ["MASimple@tv-basicstudies"],
         container_id: "tv_chart_container"
       });
+    }
+
+    // Draw Auto Entry, SL, TP1, TP2, TP3 Lines on Algo Chart
+    function drawTradeLines(plan, decimals) {
+      priceLines.forEach(l => candleSeries.removePriceLine(l));
+      priceLines = [];
+      if (!plan) return;
+
+      const addLine = (price, color, title, style) => {
+        const line = candleSeries.createPriceLine({
+          price: Number(price.toFixed(decimals)),
+          color, lineWidth: 2, lineStyle: style,
+          axisLabelVisible: true, title
+        });
+        priceLines.push(line);
+      };
+
+      addLine(plan.entry, '#3b82f6', `ENTRY (${plan.dir})`, LightweightCharts.LineStyle.Dashed);
+      addLine(plan.sl, '#ef4444', 'STOP LOSS', LightweightCharts.LineStyle.Solid);
+      addLine(plan.tp1, '#10b981', 'TP 1 (1:1.5)', LightweightCharts.LineStyle.Dotted);
+      addLine(plan.tp2, '#10b981', 'TP 2 (1:2.5)', LightweightCharts.LineStyle.Dashed);
+      addLine(plan.tp3, '#059669', 'TP 3 (1:4.0)', LightweightCharts.LineStyle.Dotted);
+    }
+
+    // Compute EMA & BUY/SELL Arrows for Algo Chart from Backend Candles
+    function renderAlgoChart(candles, plan, decimals) {
+      if (!candles || !candles.length) return;
+      candleSeries.setData(candles);
+
+      const calcEMA = (period) => {
+        const k = 2 / (period + 1);
+        const res = [];
+        let ema = null;
+        for (let i = 0; i < candles.length; i++) {
+          if (i < period - 1) continue;
+          ema = ema === null
+            ? candles.slice(0, period).reduce((s, c) => s + c.close, 0) / period
+            : candles[i].close * k + ema * (1 - k);
+          res.push({ time: candles[i].time, value: ema });
+        }
+        return res;
+      };
+
+      const e50Arr = calcEMA(50);
+      const e200Arr = calcEMA(200);
+      ema50Series.setData(e50Arr);
+      ema200Series.setData(e200Arr);
+
+      const e50Map = Object.fromEntries(e50Arr.map(e => [e.time, e.value]));
+      const markers = [];
+      for (let i = 55; i < candles.length; i++) {
+        const c = candles[i], prev = candles[i - 1], c2 = candles[i - 2];
+        const e50 = e50Map[c.time];
+        if (!e50) continue;
+        const bullFVG = c.low > c2.high && prev.close > prev.open && c.close > e50;
+        const bearFVG = c.high < c2.low && prev.close < prev.open && c.close < e50;
+        if (bullFVG) markers.push({ time: c.time, position: 'belowBar', color: '#10b981', shape: 'arrowUp', text: 'BUY (FVG)' });
+        else if (bearFVG) markers.push({ time: c.time, position: 'aboveBar', color: '#ef4444', shape: 'arrowDown', text: 'SELL (FVG)' });
+      }
+      candleSeries.setMarkers(markers);
+      drawTradeLines(plan, decimals);
+      chart.timeScale().fitContent();
     }
 
     function playAlertSound() {
@@ -339,6 +468,12 @@
         const dec = currentAsset.decimals;
 
         currentPlan = p;
+        document.getElementById('ovSym').textContent = currentAsset.id;
+        document.getElementById('ovEma50').textContent = ind.ema50.toFixed(dec);
+        document.getElementById('ovEma200').textContent = ind.ema200.toFixed(dec);
+        document.getElementById('ovStoch').textContent = `${ind.stoch.k.toFixed(0)}/${ind.stoch.d.toFixed(0)}`;
+        document.getElementById('ovRsi').textContent = ind.rsi.toFixed(1);
+
         document.getElementById('planSymbolLabel').textContent = currentAsset.id;
         document.getElementById('scoreText').textContent = `${p.score}/100`;
         document.getElementById('signalBias').textContent = p.bias;
@@ -367,6 +502,7 @@
           ? `<span style="color:var(--green)">${ind.rsi.toFixed(1)} (Bullish)</span>`
           : `<span style="color:var(--red)">${ind.rsi.toFixed(1)} (Bearish)</span>`;
 
+        renderAlgoChart(data.candles, p, dec);
         updateRiskCalc();
         if (p.score >= 75) playAlertSound();
       } catch (err) {
@@ -417,6 +553,7 @@
           document.getElementById('aiCautionText').innerHTML = p.caution;
           document.getElementById('aiCautionBox').style.display = 'block';
         }
+        drawTradeLines(currentPlan, dec);
         updateRiskCalc();
         playAlertSound();
       } catch (err) {
@@ -437,7 +574,7 @@
         div.onclick = () => {
           currentAsset = asset;
           renderWatchlist();
-          loadTVChart();
+          if (currentMode === 'tv') loadTVChart();
           runBackendQuant();
         };
         div.innerHTML = `
@@ -456,7 +593,7 @@
         document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTF = btn.dataset.tf;
-        loadTVChart();
+        if (currentMode === 'tv') loadTVChart();
         runBackendQuant();
       });
     });
@@ -498,7 +635,6 @@
     // Init
     renderWatchlist();
     renderJournal();
-    loadTVChart();
     runBackendQuant();
   </script>
 </body>
