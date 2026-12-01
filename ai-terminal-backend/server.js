@@ -72,17 +72,24 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no extra
 }
 `;
 
+    // ជំនួសផ្នែក fetch(geminiUrl, ...) ក្នុង server.js
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${GEMINI_API_KEY}`;
-    const aiRes = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json" }
-      })
-    });
+    let aiData;
 
-    const aiData = await aiRes.json();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const aiRes = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      aiData = await aiRes.json();
+      if (aiData.candidates) break; // បើជោគជ័យ ឈប់ Loop ភ្លាម
+      if (attempt < 3) await new Promise(r => setTimeout(r, 2500)); // រង់ចាំ 2.5 វិនាទី រួចសាកម្ដងទៀត
+    }
+
     if (!aiData.candidates) throw new Error(aiData.error?.message || 'Gemini API Error');
 
     const plan = JSON.parse(aiData.candidates[0].content.parts[0].text);
