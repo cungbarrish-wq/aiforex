@@ -565,9 +565,37 @@
     }
 
     // Mock AI Refresh
-    function runMockAI() {
-      alert(`កំពុងវិភាគ ${currentAsset.id} លើ Timeframe ${currentTF}...\n(ជំហានបន្ទាប់យើងអាចភ្ជាប់ API AI ពិតប្រាកដត្រង់ចំណុចនេះ!)`);
-    }
+   async function runMockAI() {
+  const btn = document.querySelector('.btn-analyze');
+  const originalText = btn.textContent;
+  btn.textContent = '⏳ កំពុងវិភាគ...';
+  btn.disabled = true;
+
+  try {
+    // បើ Deploy លើ Render សូមប្ដូរ URL នេះទៅជា Render URL របស់អ្នក
+    const response = await fetch('http://localhost:3000/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: currentAsset.id,
+        timeframe: currentTF
+      })
+    });
+
+    const data = await response.json();
+    if (!data.success) throw new Error(data.error);
+
+    // បញ្ចូលលទ្ធផល AI ថ្មីទៅក្នុង Trade Plan ហើយ Update UI
+    currentAsset.plan = data.plan;
+    renderTradePlan(currentAsset);
+
+  } catch (err) {
+    alert('មានបញ្ហាក្នុងការវិភាគ៖ ' + err.message);
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
+}
 
     // LocalStorage Trade Journal
     function saveToJournal() {
