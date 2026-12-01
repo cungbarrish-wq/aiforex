@@ -18,7 +18,7 @@ async function fetchCandles(symbol, tf, limit = 250) {
     const res = await fetch(url);
     const data = await res.json();
     return data.map(c => ({
-      time: new Date(c[0]).toISOString(),
+      time: Math.floor(c[0] / 1000),
       open: parseFloat(c[1]), high: parseFloat(c[2]), low: parseFloat(c[3]), close: parseFloat(c[4])
     }));
   }
@@ -30,10 +30,13 @@ async function fetchCandles(symbol, tf, limit = 250) {
   const data = await res.json();
   if (!data.values) throw new Error(data.message || 'មិនអាចទាញទិន្នន័យ TwelveData បានទេ');
 
-  return data.values.reverse().map(c => ({
-    time: c.datetime,
-    open: parseFloat(c.open), high: parseFloat(c.high), low: parseFloat(c.low), close: parseFloat(c.close)
-  }));
+  return data.values.reverse().map(c => {
+    const iso = c.datetime.includes(' ') ? c.datetime.replace(' ', 'T') + 'Z' : c.datetime + 'T00:00:00Z';
+    return {
+      time: Math.floor(new Date(iso).getTime() / 1000),
+      open: parseFloat(c.open), high: parseFloat(c.high), low: parseFloat(c.low), close: parseFloat(c.close)
+    };
+  });
 }
 
 // ២. រូបមន្តគណិតវិទ្យា (EMA, RSI, Stochastic, ATR)
@@ -94,7 +97,7 @@ function calcATR(candles, period = 14) {
   return tr.slice(-period).reduce((a, b) => a + b, 0) / period;
 }
 
-// ៣. Endpoint ថ្មី: Auto Indicator (គណិតវិទ្យាសុទ្ធ លឿនភ្លាមៗ)
+// ៣. Endpoint: Auto Indicator + បញ្ជូនទៀនមកគូសលើ Algo Chart
 app.post('/api/quant', async (req, res) => {
   try {
     const { symbol, timeframe } = req.body;
@@ -106,7 +109,6 @@ app.post('/api/quant', async (req, res) => {
     const stoch = calcStoch(candles, 14, 3, 3);
     const atr = calcATR(candles, 14);
 
-    // ពិនិត្យ FVG ក្នុងទៀន ៥ ដើមចុងក្រោយ
     let fvgSignal = null;
     for (let i = candles.length - 5; i < candles.length; i++) {
       const c = candles[i], prev = candles[i - 1], c2 = candles[i - 2];
@@ -131,6 +133,7 @@ app.post('/api/quant', async (req, res) => {
 
     res.json({
       success: true,
+      candles,
       indicators: { ema50, ema200, rsi, stoch, atr, fvgSignal },
       plan: {
         dir, score,
@@ -147,7 +150,7 @@ app.post('/api/quant', async (req, res) => {
   }
 });
 
-// ៤. Endpoint ចាស់: Gemini AI Analysis
+// ៤. Endpoint: Gemini AI Analysis
 app.post('/api/analyze', async (req, res) => {
   try {
     const { symbol, timeframe } = req.body;
