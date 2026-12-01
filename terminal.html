@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Algo Trading Terminal — Auto SMC + EMA + Stoch</title>
+  <title>Algo Quant Terminal — Auto Indicator + AI Analysis</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
@@ -22,6 +22,7 @@
       --amber-bg: rgba(245, 158, 11, 0.14);
       --blue: #3b82f6;
       --blue-bg: rgba(59, 130, 246, 0.15);
+      --purple: #8b5cf6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -55,10 +56,12 @@
     .tf-btn.active, .tf-btn:hover { background: var(--blue-bg); color: var(--blue); }
     .btn-action {
       background: var(--blue); color: #fff; border: none; padding: 7px 12px;
-      border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s;
     }
+    .btn-action.ai-btn { background: var(--purple); }
     .btn-action.secondary { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); }
     .btn-action:hover { filter: brightness(1.12); }
+    .btn-action:disabled { opacity: 0.6; cursor: not-allowed; }
 
     /* Main Grid */
     .workspace { flex: 1; display: grid; grid-template-columns: 220px 1fr 330px; overflow: hidden; }
@@ -119,6 +122,18 @@
     .strat-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
     .strat-row:last-child { border-bottom: none; }
 
+    .ai-caution-box {
+      display: none;
+      background: rgba(139, 92, 246, 0.14);
+      border: 1px solid var(--purple);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 11.5px;
+      color: #ddd6fe;
+      line-height: 1.5;
+    }
+    .ai-caution-box strong { color: #a78bfa; display: block; margin-bottom: 4px; }
+
     .calc-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 11px; }
     .calc-row { display: flex; gap: 8px; margin-top: 7px; }
     .calc-field { flex: 1; }
@@ -177,7 +192,8 @@
         <button class="tf-btn" data-tf="240">4H</button>
         <button class="tf-btn" data-tf="D">1D</button>
       </div>
-      <button class="btn-action" onclick="loadAndAnalyze()">⚡ Scan Now</button>
+      <button class="btn-action" onclick="loadAndAnalyze()">⚡ Auto Indicator</button>
+      <button class="btn-action ai-btn" id="btnAiRun" onclick="runRenderAI()">🤖 AI Analysis</button>
       <button class="btn-action secondary" onclick="openSettings()">🔑 API Key</button>
     </div>
   </header>
@@ -263,6 +279,12 @@
           <div class="strat-row"><span>4. RSI (14) Momentum</span><strong id="stRsi">--</strong></div>
         </div>
 
+        <!-- AI Caution Box (Shown when AI Analysis is used) -->
+        <div id="aiCautionBox" class="ai-caution-box">
+          <strong>🤖 Gemini AI Caution Flags</strong>
+          <div id="aiCautionText"></div>
+        </div>
+
         <!-- Risk Calculator -->
         <div class="calc-box">
           <div style="font-size:12px; font-weight:700;">Risk Calculator</div>
@@ -306,6 +328,8 @@
   </div>
 
   <script>
+    const RENDER_API_URL = 'https://aiforex-h478.onrender.com/api/analyze';
+
     const ASSETS = [
       { id: 'XAUUSD', name: 'Gold / US Dollar', type: 'td', tdSym: 'XAU/USD', decimals: 2 },
       { id: 'BTCUSD', name: 'Bitcoin / USDT', type: 'binance', binSym: 'BTCUSDT', decimals: 2 },
@@ -477,9 +501,10 @@
       addLine(plan.tp3, '#059669', 'TP 3 (1:4.0)', LightweightCharts.LineStyle.Dotted);
     }
 
-    // 6. Core Multi-Strategy Mathematical Engine
+    // 6. Core Multi-Strategy Mathematical Engine (Auto Indicator)
     async function loadAndAnalyze() {
       try {
+        document.getElementById('aiCautionBox').style.display = 'none';
         document.getElementById('signalBias').textContent = 'កំពុងគណនា...';
         const candles = await fetchCandles(currentAsset, currentTF);
         const dec = currentAsset.decimals;
@@ -494,46 +519,34 @@
         const { kLine, dLine } = calcStoch(candles, 14, 3, 3);
         const atr = calcATR(candles, 14);
 
-        // Map EMA values by time for fast lookup
         const ema50Map = Object.fromEntries(ema50Arr.map(e => [e.time, e.value]));
         const ema200Map = Object.fromEntries(ema200Arr.map(e => [e.time, e.value]));
 
-        // Scan historical candles to draw BUY/SELL Arrows (Markers)
+        // Scan historical candles to draw BUY/SELL Arrows
         const markers = [];
         let lastSignal = null;
 
         for (let i = 55; i < candles.length; i++) {
-          const c = candles[i];
-          const prev = candles[i - 1];
-          const c2 = candles[i - 2];
-          const e50 = ema50Map[c.time];
-          const e200 = ema200Map[c.time];
+          const c = candles[i], prev = candles[i - 1], c2 = candles[i - 2];
+          const e50 = ema50Map[c.time], e200 = ema200Map[c.time];
           const k = kLine[i], d = dLine[i], prevK = kLine[i - 1], prevD = dLine[i - 1];
           const rsi = rsiArr[i];
           if (!e50 || k === null || d === null || prevK === null || rsi === null) continue;
 
-          // SMC: Fair Value Gap (FVG) detection
           const bullFVG = c.low > c2.high && prev.close > prev.open;
           const bearFVG = c.high < c2.low && prev.close < prev.open;
-
-          // Stochastic Crossovers
           const stochBullCross = prevK <= prevD && k > d && k < 45;
           const stochBearCross = prevK >= prevD && k < d && k > 55;
-
-          // Trend Alignment
           const isUptrend = c.close > e50 && (!e200 || e50 > e200);
           const isDowntrend = c.close < e50 && (!e200 || e50 < e200);
 
-          // Trigger BUY Arrow
           if ((isUptrend && stochBullCross && rsi > 42 && rsi < 70) || (isUptrend && bullFVG && k < 60)) {
             markers.push({
               time: c.time, position: 'belowBar', color: '#10b981',
               shape: 'arrowUp', text: bullFVG ? 'BUY (FVG)' : 'BUY'
             });
             lastSignal = { idx: i, dir: 'BUY', price: c.close, reason: bullFVG ? 'Bullish EMA + FVG' : 'Bullish EMA + Stoch' };
-          }
-          // Trigger SELL Arrow
-          else if ((isDowntrend && stochBearCross && rsi < 58 && rsi > 30) || (isDowntrend && bearFVG && k > 40)) {
+          } else if ((isDowntrend && stochBearCross && rsi < 58 && rsi > 30) || (isDowntrend && bearFVG && k > 40)) {
             markers.push({
               time: c.time, position: 'aboveBar', color: '#ef4444',
               shape: 'arrowDown', text: bearFVG ? 'SELL (FVG)' : 'SELL'
@@ -544,7 +557,7 @@
 
         candleSeries.setMarkers(markers);
 
-        // Evaluate Current Market State (Latest Candle)
+        // Evaluate Current Market State
         const last = candles[candles.length - 1];
         const curEma50 = ema50Map[last.time] || last.close;
         const curEma200 = ema200Map[last.time] || curEma50;
@@ -552,7 +565,6 @@
         const curD = dLine[candles.length - 1] || 50;
         const curRsi = rsiArr[candles.length - 1] || 50;
 
-        // Calculate Confluence Score (0 - 100)
         let bullScore = 0, bearScore = 0;
         if (last.close > curEma50) bullScore += 25; else bearScore += 25;
         if (curEma50 > curEma200) bullScore += 20; else bearScore += 20;
@@ -581,7 +593,7 @@
             : (dir === 'BUY' ? 'Bullish Quant Alignment' : 'Bearish Quant Alignment')
         };
 
-        // Update Chart Overlay & Right Panel
+        // Update UI
         document.getElementById('ovSym').textContent = currentAsset.id;
         document.getElementById('ovEma50').textContent = curEma50.toFixed(dec);
         document.getElementById('ovEma200').textContent = curEma200.toFixed(dec);
@@ -621,13 +633,74 @@
         chart.timeScale().fitContent();
 
         if (score >= 75) playAlertSound();
-
       } catch (err) {
         alert('បញ្ហាទាញទិន្នន័យ៖ ' + err.message);
       }
     }
 
-    // 7. Watchlist, Risk Calc, Journal & Settings
+    // 7. Render Backend AI Analysis
+    async function runRenderAI() {
+      const btn = document.getElementById('btnAiRun');
+      const oldText = btn.textContent;
+      btn.textContent = '⏳ AI កំពុងវិភាគ...';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(RENDER_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            symbol: currentAsset.id,
+            timeframe: currentTF
+          })
+        });
+
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'AI មិនអាចវិភាគបានទេ');
+
+        const p = data.plan;
+        const dec = currentAsset.decimals;
+
+        currentPlan = {
+          dir: p.dir,
+          entry: Number(p.entry),
+          sl: Number(p.sl),
+          tp1: Number(p.tp1),
+          tp2: Number(p.tp2),
+          tp3: Number(p.tp3),
+          bias: '🤖 AI: ' + p.bias
+        };
+
+        document.getElementById('scoreText').textContent = 'AI MODE';
+        document.getElementById('signalBias').textContent = currentPlan.bias;
+        const badge = document.getElementById('signalBadge');
+        badge.textContent = p.dir;
+        badge.className = 'badge ' + (p.dir === 'BUY' ? 'badge-buy' : 'badge-sell');
+
+        document.getElementById('valEntry').textContent = currentPlan.entry.toFixed(dec);
+        document.getElementById('valSL').textContent = currentPlan.sl.toFixed(dec);
+        document.getElementById('valTP1').textContent = currentPlan.tp1.toFixed(dec);
+        document.getElementById('valTP2').textContent = currentPlan.tp2.toFixed(dec);
+        document.getElementById('valTP3').textContent = currentPlan.tp3.toFixed(dec);
+
+        if (p.caution) {
+          document.getElementById('aiCautionText').innerHTML = p.caution;
+          document.getElementById('aiCautionBox').style.display = 'block';
+        }
+
+        drawTradeLines(currentPlan, dec);
+        updateRiskCalc();
+        playAlertSound();
+
+      } catch (err) {
+        alert('បញ្ហា AI Backend៖ ' + err.message);
+      } finally {
+        btn.textContent = oldText;
+        btn.disabled = false;
+      }
+    }
+
+    // 8. Watchlist, Risk Calc, Journal & Settings
     function renderWatchlist() {
       const container = document.getElementById('watchlistContainer');
       container.innerHTML = '';
