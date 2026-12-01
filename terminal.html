@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Trading Terminal — XAUUSD</title>
+  <title>Algo Trading Terminal — Auto SMC + EMA + Stoch</title>
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root {
       --bg-main: #0b0e14;
@@ -22,7 +23,6 @@
       --blue: #3b82f6;
       --blue-bg: rgba(59, 130, 246, 0.15);
     }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -42,282 +42,134 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 16px;
-      gap: 12px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
+      padding: 0 14px;
       gap: 10px;
-      font-weight: 700;
-      font-size: 16px;
-      letter-spacing: 0.4px;
     }
-    .brand-dot {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 10px var(--green);
-    }
-    .market-stats {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 12px;
-      color: var(--text-muted);
-    }
-    .stat-pill {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 6px;
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-    .stat-pill strong { color: var(--text-primary); }
-    .tf-group {
-      display: flex;
-      gap: 4px;
-      background: var(--bg-card);
-      padding: 3px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .tf-group { display: flex; gap: 3px; background: var(--bg-card); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
     .tf-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-muted);
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+      background: transparent; border: none; color: var(--text-muted);
+      padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .tf-btn.active, .tf-btn:hover {
-      background: var(--blue-bg);
-      color: var(--blue);
+    .tf-btn.active, .tf-btn:hover { background: var(--blue-bg); color: var(--blue); }
+    .btn-action {
+      background: var(--blue); color: #fff; border: none; padding: 7px 12px;
+      border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .btn-analyze {
-      background: var(--blue);
-      color: #fff;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.2s;
-    }
-    .btn-analyze:hover { filter: brightness(1.12); }
+    .btn-action.secondary { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary); }
+    .btn-action:hover { filter: brightness(1.12); }
 
-    /* Main 3-Column Grid */
-    .workspace {
-      flex: 1;
-      display: grid;
-      grid-template-columns: 230px 1fr 330px;
-      overflow: hidden;
-    }
+    /* Main Grid */
+    .workspace { flex: 1; display: grid; grid-template-columns: 220px 1fr 330px; overflow: hidden; }
 
     /* Left Watchlist */
-    .sidebar-left {
-      background: var(--bg-panel);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      overflow-y: auto;
-    }
+    .sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
     .panel-title {
-      padding: 12px 14px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: var(--text-muted);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      padding: 11px 14px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.8px; color: var(--text-muted); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
     }
     .watch-item {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      transition: 0.15s;
+      padding: 11px 14px; border-bottom: 1px solid var(--border); cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; transition: 0.15s;
     }
     .watch-item:hover { background: var(--bg-hover); }
-    .watch-item.active {
-      background: var(--bg-card);
-      border-left: 3px solid var(--blue);
-    }
+    .watch-item.active { background: var(--bg-card); border-left: 3px solid var(--blue); }
     .watch-sym { font-weight: 700; font-size: 13px; }
     .watch-name { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
-    .watch-price { text-align: right; font-size: 13px; font-weight: 600; }
-    .chg-up { color: var(--green); font-size: 11px; }
-    .chg-down { color: var(--red); font-size: 11px; }
 
-    /* Center Live Chart */
-    .chart-area {
-      background: var(--bg-main);
-      position: relative;
-      display: flex;
-      flex-direction: column;
+    /* Center Chart */
+    .chart-area { position: relative; background: var(--bg-main); display: flex; flex-direction: column; }
+    .chart-overlay {
+      position: absolute; top: 10px; left: 12px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none;
     }
-    #tv_chart_container {
-      width: 100%;
-      height: 100%;
+    .pill {
+      background: rgba(17, 22, 34, 0.88); border: 1px solid var(--border);
+      padding: 4px 9px; border-radius: 6px; font-size: 11px; color: var(--text-muted);
     }
+    .pill strong { color: var(--text-primary); }
+    #chartContainer { flex: 1; width: 100%; height: 100%; }
 
-    /* Right Trade Plan Panel */
-    .sidebar-right {
-      background: var(--bg-panel);
-      border-left: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      overflow-y: auto;
-      padding-bottom: 16px;
-    }
-    .plan-body {
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
+    /* Right Panel */
+    .sidebar-right { background: var(--bg-panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 16px; }
+    .plan-body { padding: 13px; display: flex; flex-direction: column; gap: 11px; }
     .signal-header {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 11px; display: flex; justify-content: space-between; align-items: center;
     }
-    .badge {
-      padding: 5px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-    }
+    .badge { padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 800; }
     .badge-buy { background: var(--green-bg); color: var(--green); border: 1px solid var(--green); }
     .badge-sell { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+    .badge-wait { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
 
-    .levels-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .level-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-    .level-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
-    .level-val { font-size: 15px; font-weight: 700; }
+    .levels-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .level-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px; }
+    .level-label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+    .level-val { font-size: 14px; font-weight: 700; }
     .val-entry { color: var(--blue); }
     .val-sl { color: var(--red); }
     .val-tp { color: var(--green); }
 
-    .caution-box {
-      background: var(--amber-bg);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 12px;
-      color: #fcd34d;
-      line-height: 1.45;
+    .strategy-box {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; font-size: 11.5px; line-height: 1.5;
     }
-    .caution-box strong { display: block; margin-bottom: 4px; color: var(--amber); }
+    .strat-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .strat-row:last-child { border-bottom: none; }
 
-    .calc-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-    .calc-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 8px;
-    }
+    .calc-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 11px; }
+    .calc-row { display: flex; gap: 8px; margin-top: 7px; }
     .calc-field { flex: 1; }
-    .calc-field label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    .calc-field label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
     .calc-field input {
-      width: 100%;
-      background: var(--bg-main);
-      border: 1px solid var(--border);
-      color: var(--text-primary);
-      padding: 6px 8px;
-      border-radius: 6px;
-      font-size: 12px;
+      width: 100%; background: var(--bg-main); border: 1px solid var(--border);
+      color: var(--text-primary); padding: 6px 8px; border-radius: 6px; font-size: 12px;
     }
-    .calc-result {
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-    }
+    .calc-result { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 12px; }
 
     .btn-save {
-      width: 100%;
-      background: var(--green);
-      color: #052e16;
-      border: none;
-      padding: 10px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .btn-save:hover { filter: brightness(1.08); }
-
-    .journal-list {
-      margin-top: 4px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      width: 100%; background: var(--green); color: #052e16; border: none;
+      padding: 9px; border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer;
     }
     .journal-item {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 10px;
-      font-size: 11px;
-      display: flex;
-      justify-content: space-between;
-      color: var(--text-muted);
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px;
+      padding: 7px 10px; font-size: 11px; display: flex; justify-content: space-between; color: var(--text-muted); margin-top: 5px;
     }
 
-    /* Responsive for smaller screens */
+    /* API Key Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal-card {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; width: 380px; max-width: 92%;
+    }
+    .modal-card h3 { font-size: 15px; margin-bottom: 8px; }
+    .modal-card p { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; line-height: 1.4; }
+    .modal-card input {
+      width: 100%; padding: 9px; background: var(--bg-main); border: 1px solid var(--border);
+      color: #fff; border-radius: 6px; margin-bottom: 12px; font-size: 12px;
+    }
+
     @media (max-width: 1024px) {
       .workspace { grid-template-columns: 1fr; overflow-y: auto; }
       body { overflow: auto; height: auto; }
-      .chart-area { height: 500px; }
-      .market-stats { display: none; }
+      .chart-area { height: 480px; }
     }
   </style>
 </head>
 <body>
 
-  <!-- Top Bar -->
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot"></span>
-      <span>ZOQIRA-STYLE TERMINAL</span>
+      <span>ALGO QUANT TERMINAL</span>
     </div>
 
-    <div class="market-stats">
-      <div class="stat-pill">Volatility: <strong style="color: var(--amber);">Medium-High</strong></div>
-      <div class="stat-pill">Fear &amp; Greed: <strong style="color: var(--green);">64 (Greed)</strong></div>
-      <div class="stat-pill">Session: <strong>London / NY</strong></div>
-    </div>
-
-    <div style="display:flex; align-items:center; gap:10px;">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
       <div class="tf-group" id="tfGroup">
         <button class="tf-btn" data-tf="5">5m</button>
         <button class="tf-btn active" data-tf="15">15m</button>
@@ -325,75 +177,90 @@
         <button class="tf-btn" data-tf="240">4H</button>
         <button class="tf-btn" data-tf="D">1D</button>
       </div>
-      <button class="btn-analyze" onclick="runMockAI()">⚡ Run AI Analysis</button>
+      <button class="btn-action" onclick="loadAndAnalyze()">⚡ Scan Now</button>
+      <button class="btn-action secondary" onclick="openSettings()">🔑 API Key</button>
     </div>
   </header>
 
-  <!-- 3-Column Workspace -->
   <main class="workspace">
     <!-- Left: Watchlist -->
     <aside class="sidebar-left">
       <div class="panel-title">
         <span>Watchlist</span>
-        <span style="color: var(--green);">● LIVE</span>
+        <span style="color: var(--green);">● AUTO</span>
       </div>
       <div id="watchlistContainer"></div>
+      <div style="padding:12px; font-size:11px; color:var(--text-muted); line-height:1.5;">
+        <strong style="color:var(--text-primary);">Chart Legend:</strong><br>
+        <span style="color:#3b82f6;">━━</span> EMA 50 (Fast Trend)<br>
+        <span style="color:#f59e0b;">━━</span> EMA 200 (Major Trend)<br>
+        <span style="color:#10b981;">▲</span> Auto BUY Signal<br>
+        <span style="color:#ef4444;">▼</span> Auto SELL Signal
+      </div>
     </aside>
 
-    <!-- Center: Live Chart -->
+    <!-- Center: Interactive Algo Chart -->
     <section class="chart-area">
-      <div id="tv_chart_container"></div>
+      <div class="chart-overlay">
+        <div class="pill">Asset: <strong id="ovSym">XAUUSD</strong></div>
+        <div class="pill">EMA 50: <strong id="ovEma50" style="color:#3b82f6;">--</strong></div>
+        <div class="pill">EMA 200: <strong id="ovEma200" style="color:#f59e0b;">--</strong></div>
+        <div class="pill">Stoch (14,3,3): <strong id="ovStoch">--</strong></div>
+        <div class="pill">RSI (14): <strong id="ovRsi">--</strong></div>
+      </div>
+      <div id="chartContainer"></div>
     </section>
 
-    <!-- Right: Trade Plan & Journal -->
+    <!-- Right: Auto Trade Plan -->
     <aside class="sidebar-right">
       <div class="panel-title">
-        <span>AI Trade Plan</span>
+        <span>Math Strategy Engine</span>
         <span id="planSymbolLabel" style="color: var(--blue);">XAUUSD</span>
       </div>
 
       <div class="plan-body">
         <div class="signal-header">
           <div>
-            <div style="font-size:11px; color:var(--text-muted);">SIGNAL DIRECTION</div>
-            <div id="signalBias" style="font-size:15px; font-weight:700; margin-top:2px;">Bullish Continuation</div>
+            <div style="font-size:11px; color:var(--text-muted);">CONFLUENCE SCORE: <strong id="scoreText" style="color:#fff;">0/100</strong></div>
+            <div id="signalBias" style="font-size:14px; font-weight:700; margin-top:2px;">កំពុងគណនា...</div>
           </div>
-          <span id="signalBadge" class="badge badge-buy">BUY</span>
+          <span id="signalBadge" class="badge badge-wait">WAIT</span>
         </div>
 
         <div class="levels-grid">
           <div class="level-card">
-            <div class="level-label">Entry Zone</div>
-            <div id="valEntry" class="level-val val-entry">2650.50</div>
+            <div class="level-label">Auto Entry</div>
+            <div id="valEntry" class="level-val val-entry">--</div>
           </div>
           <div class="level-card">
             <div class="level-label">Stop Loss (SL)</div>
-            <div id="valSL" class="level-val val-sl">2642.00</div>
+            <div id="valSL" class="level-val val-sl">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">Take Profit 1 (1:1.5)</div>
-            <div id="valTP1" class="level-val val-tp">2663.25</div>
+            <div class="level-label">TP 1 (1:1.5)</div>
+            <div id="valTP1" class="level-val val-tp">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">Take Profit 2 (1:2.5)</div>
-            <div id="valTP2" class="level-val val-tp">2671.75</div>
+            <div class="level-label">TP 2 (1:2.5)</div>
+            <div id="valTP2" class="level-val val-tp">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">Take Profit 3 (1:4)</div>
-            <div id="valTP3" class="level-val val-tp">2684.50</div>
+            <div class="level-label">TP 3 (1:4.0)</div>
+            <div id="valTP3" class="level-val val-tp">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">Risk / Reward</div>
-            <div id="valRR" class="level-val" style="color:var(--amber);">1 : 2.5</div>
+            <div class="level-label">ATR (Volatility)</div>
+            <div id="valATR" class="level-val" style="color:var(--amber);">--</div>
           </div>
         </div>
 
-        <div class="caution-box">
-          <strong>⚠ Caution Flags</strong>
-          <div id="cautionText">
-            • រង់ចាំទៀន M15 បិទលើតំបន់ FVG មុនចូល Order។<br>
-            • ប្រុងប្រយ័ត្នព័ត៌មាន USD High-Impact News ម៉ោង 8:30 PM។
-          </div>
+        <!-- Strategy Breakdown -->
+        <div class="strategy-box">
+          <div style="font-weight:700; margin-bottom:6px; color:var(--text-primary);">📊 លទ្ធផលយុទ្ធសាស្ត្រទាំង ៤</div>
+          <div class="strat-row"><span>1. EMA 50/200 Trend</span><strong id="stEma">--</strong></div>
+          <div class="strat-row"><span>2. SMC (FVG / Sweep)</span><strong id="stSmc">--</strong></div>
+          <div class="strat-row"><span>3. Stochastic (14,3,3)</span><strong id="stStoch">--</strong></div>
+          <div class="strat-row"><span>4. RSI (14) Momentum</span><strong id="stRsi">--</strong></div>
         </div>
 
         <!-- Risk Calculator -->
@@ -418,218 +285,426 @@
         <button class="btn-save" onclick="saveToJournal()">+ Save to Trade Journal</button>
 
         <div>
-          <div style="font-size:11px; color:var(--text-muted); font-weight:700; margin-bottom:6px;">RECENT JOURNAL</div>
-          <div id="journalList" class="journal-list"></div>
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">RECENT JOURNAL</div>
+          <div id="journalList"></div>
         </div>
       </div>
     </aside>
   </main>
 
-  <!-- TradingView Widget Script -->
-  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+  <!-- Settings Modal for TwelveData API Key -->
+  <div class="modal-bg" id="settingsModal">
+    <div class="modal-card">
+      <h3>🔑 TwelveData API Key (សម្រាប់ XAUUSD & Forex)</h3>
+      <p>BTCUSD ប្រើទិន្នន័យ Binance ដោយឥតគិតថ្លៃមិនបាច់ប្រើ Key ទេ។ សម្រាប់ XAUUSD, EURUSD, GBPUSD សូមបញ្ចូល TwelveData API Key របស់អ្នក (រក្សាទុកតែលើ Browser អ្នកប៉ុណ្ណោះ)៖</p>
+      <input type="text" id="tdKeyInput" placeholder="ដាក់ TwelveData API Key នៅទីនេះ..." />
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn-action secondary" onclick="closeSettings()">បិទ</button>
+        <button class="btn-action" onclick="saveSettings()">រក្សាទុក & Scan</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const ASSETS = [
-      {
-        id: 'XAUUSD', name: 'Gold / US Dollar', tvSymbol: 'OANDA:XAUUSD',
-        price: '2654.20', change: '+0.68%', up: true,
-        plan: {
-          dir: 'BUY', bias: 'Bullish FVG Retest',
-          entry: 2650.50, sl: 2642.00, tp1: 2663.25, tp2: 2671.75, tp3: 2684.50, rr: '1 : 2.5',
-          caution: '• រង់ចាំទៀន M15 បិទលើតំបន់ FVG មុនចូល Order។<br>• ប្រុងប្រយ័ត្នព័ត៌មាន USD News ម៉ោង 8:30 PM។'
-        }
-      },
-      {
-        id: 'BTCUSD', name: 'Bitcoin / USD', tvSymbol: 'BINANCE:BTCUSDT',
-        price: '91,420', change: '+1.42%', up: true,
-        plan: {
-          dir: 'BUY', bias: 'Break of Structure (H1)',
-          entry: 90800, sl: 89900, tp1: 92150, tp2: 93050, tp3: 94400, rr: '1 : 2.5',
-          caution: '• តម្លៃកំពុងនៅជិត Resistance ប្រចាំថ្ងៃ។<br>• គួរដកដើម (Breakeven) ពេលដល់ TP1។'
-        }
-      },
-      {
-        id: 'EURUSD', name: 'Euro / US Dollar', tvSymbol: 'OANDA:EURUSD',
-        price: '1.0542', change: '-0.24%', up: false,
-        plan: {
-          dir: 'SELL', bias: 'Bearish Order Block',
-          entry: 1.0560, sl: 1.0590, tp1: 1.0515, tp2: 1.0485, tp3: 1.0440, rr: '1 : 2.5',
-          caution: '• DXY កំពុងស្ទុះឡើង បញ្ជាក់សម្ពាធលក់។<br>• Spread អាចកើនឡើងពេលបើកផ្សារ NY។'
-        }
-      },
-      {
-        id: 'GBPUSD', name: 'British Pound / USD', tvSymbol: 'OANDA:GBPUSD',
-        price: '1.2635', change: '-0.18%', up: false,
-        plan: {
-          dir: 'SELL', bias: 'Liquidity Sweep High',
-          entry: 1.2660, sl: 1.2695, tp1: 1.2605, tp2: 1.2570, tp3: 1.2520, rr: '1 : 2.6',
-          caution: '• តាមដាន Stochastic Overbought លើ M15។'
-        }
-      }
+      { id: 'XAUUSD', name: 'Gold / US Dollar', type: 'td', tdSym: 'XAU/USD', decimals: 2 },
+      { id: 'BTCUSD', name: 'Bitcoin / USDT', type: 'binance', binSym: 'BTCUSDT', decimals: 2 },
+      { id: 'ETHUSD', name: 'Ethereum / USDT', type: 'binance', binSym: 'ETHUSDT', decimals: 2 },
+      { id: 'EURUSD', name: 'Euro / US Dollar', type: 'td', tdSym: 'EUR/USD', decimals: 5 },
+      { id: 'GBPUSD', name: 'British Pound / USD', type: 'td', tdSym: 'GBP/USD', decimals: 5 }
     ];
 
     let currentAsset = ASSETS[0];
     let currentTF = '15';
+    let currentPlan = null;
+    let priceLines = [];
 
-    // Render Watchlist
+    // 1. Initialize Lightweight Chart
+    const chartEl = document.getElementById('chartContainer');
+    const chart = LightweightCharts.createChart(chartEl, {
+      layout: { background: { color: '#0b0e14' }, textColor: '#8a96ad' },
+      grid: { vertLines: { color: '#161d2d' }, horzLines: { color: '#161d2d' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#232d42' },
+      timeScale: { borderColor: '#232d42', timeVisible: true, secondsVisible: false }
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#10b981', downColor: '#ef4444',
+      borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444'
+    });
+    const ema50Series = chart.addLineSeries({ color: '#3b82f6', lineWidth: 2, priceLineVisible: false });
+    const ema200Series = chart.addLineSeries({ color: '#f59e0b', lineWidth: 2, priceLineVisible: false });
+
+    new ResizeObserver(() => {
+      chart.applyOptions({ width: chartEl.clientWidth, height: chartEl.clientHeight });
+    }).observe(chartEl);
+
+    // 2. Mathematical Indicator Functions
+    function calcEMAArray(candles, period) {
+      const k = 2 / (period + 1);
+      const result = [];
+      let ema = null;
+      for (let i = 0; i < candles.length; i++) {
+        if (i < period - 1) continue;
+        if (ema === null) {
+          ema = candles.slice(0, period).reduce((s, c) => s + c.close, 0) / period;
+        } else {
+          ema = candles[i].close * k + ema * (1 - k);
+        }
+        result.push({ time: candles[i].time, value: ema });
+      }
+      return result;
+    }
+
+    function calcRSI(candles, period = 14) {
+      let gains = 0, losses = 0;
+      const rsiArr = new Array(candles.length).fill(null);
+      for (let i = 1; i < candles.length; i++) {
+        const diff = candles[i].close - candles[i - 1].close;
+        if (i <= period) {
+          if (diff > 0) gains += diff; else losses -= diff;
+          if (i === period) {
+            const rs = losses === 0 ? 100 : (gains / period) / (losses / period);
+            rsiArr[i] = 100 - (100 / (1 + rs));
+          }
+        } else {
+          const avgGain = ((gains / period) * (period - 1) + (diff > 0 ? diff : 0)) / period;
+          const avgLoss = ((losses / period) * (period - 1) + (diff < 0 ? -diff : 0)) / period;
+          gains = avgGain * period;
+          losses = avgLoss * period;
+          const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+          rsiArr[i] = 100 - (100 / (1 + rs));
+        }
+      }
+      return rsiArr;
+    }
+
+    function calcStoch(candles, kLen = 14, smoothK = 3, dLen = 3) {
+      const rawK = new Array(candles.length).fill(null);
+      for (let i = kLen - 1; i < candles.length; i++) {
+        const slice = candles.slice(i - kLen + 1, i + 1);
+        const hh = Math.max(...slice.map(c => c.high));
+        const ll = Math.min(...slice.map(c => c.low));
+        rawK[i] = hh === ll ? 50 : ((candles[i].close - ll) / (hh - ll)) * 100;
+      }
+      const kLine = new Array(candles.length).fill(null);
+      for (let i = kLen + smoothK - 2; i < candles.length; i++) {
+        kLine[i] = rawK.slice(i - smoothK + 1, i + 1).reduce((a, b) => a + b, 0) / smoothK;
+      }
+      const dLine = new Array(candles.length).fill(null);
+      for (let i = kLen + smoothK + dLen - 3; i < candles.length; i++) {
+        dLine[i] = kLine.slice(i - dLen + 1, i + 1).reduce((a, b) => a + b, 0) / dLen;
+      }
+      return { kLine, dLine };
+    }
+
+    function calcATR(candles, period = 14) {
+      const tr = [];
+      for (let i = 1; i < candles.length; i++) {
+        const c = candles[i], p = candles[i - 1];
+        tr.push(Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close)));
+      }
+      const recent = tr.slice(-period);
+      return recent.reduce((a, b) => a + b, 0) / recent.length;
+    }
+
+    // 3. Fetch Live Candles
+    async function fetchCandles(asset, tf) {
+      if (asset.type === 'binance') {
+        const tfMap = { '5': '5m', '15': '15m', '60': '1h', '240': '4h', 'D': '1d' };
+        const url = `https://api.binance.com/api/v3/klines?symbol=${asset.binSym}&interval=${tfMap[tf]}&limit=250`;
+        const res = await fetch(url);
+        const data = await res.json();
+        return data.map(c => ({
+          time: Math.floor(c[0] / 1000),
+          open: parseFloat(c[1]), high: parseFloat(c[2]), low: parseFloat(c[3]), close: parseFloat(c[4])
+        }));
+      }
+
+      const tdKey = localStorage.getItem('twelvedata_key') || '';
+      if (!tdKey) {
+        openSettings();
+        throw new Error('សូមបញ្ចូល TwelveData API Key ជាមុនសិន (ឬចុចមើល BTCUSD ដែលប្រើ Binance ឥតគិតថ្លៃ)។');
+      }
+      const tfMap = { '5': '5min', '15': '15min', '60': '1h', '240': '4h', 'D': '1day' };
+      const url = `https://api.twelvedata.com/time_series?symbol=${asset.tdSym}&interval=${tfMap[tf]}&outputsize=250&apikey=${tdKey}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.values) throw new Error(data.message || 'មិនអាចទាញទិន្នន័យ TwelveData បានទេ');
+
+      return data.values.reverse().map(c => ({
+        time: Math.floor(new Date(c.datetime.replace(' ', 'T') + 'Z').getTime() / 1000),
+        open: parseFloat(c.open), high: parseFloat(c.high), low: parseFloat(c.low), close: parseFloat(c.close)
+      }));
+    }
+
+    // 4. Play Subtle Alert Sound
+    function playAlertSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.18);
+      } catch (e) {}
+    }
+
+    // 5. Clear & Draw Auto Entry / SL / TP Lines on Chart
+    function drawTradeLines(plan, decimals) {
+      priceLines.forEach(l => candleSeries.removePriceLine(l));
+      priceLines = [];
+      if (!plan || plan.dir === 'WAIT') return;
+
+      const addLine = (price, color, title, style) => {
+        const line = candleSeries.createPriceLine({
+          price: Number(price.toFixed(decimals)),
+          color, lineWidth: 2, lineStyle: style,
+          axisLabelVisible: true, title
+        });
+        priceLines.push(line);
+      };
+
+      addLine(plan.entry, '#3b82f6', `ENTRY (${plan.dir})`, LightweightCharts.LineStyle.Dashed);
+      addLine(plan.sl, '#ef4444', 'STOP LOSS', LightweightCharts.LineStyle.Solid);
+      addLine(plan.tp1, '#10b981', 'TP 1 (1:1.5)', LightweightCharts.LineStyle.Dotted);
+      addLine(plan.tp2, '#10b981', 'TP 2 (1:2.5)', LightweightCharts.LineStyle.Dashed);
+      addLine(plan.tp3, '#059669', 'TP 3 (1:4.0)', LightweightCharts.LineStyle.Dotted);
+    }
+
+    // 6. Core Multi-Strategy Mathematical Engine
+    async function loadAndAnalyze() {
+      try {
+        document.getElementById('signalBias').textContent = 'កំពុងគណនា...';
+        const candles = await fetchCandles(currentAsset, currentTF);
+        const dec = currentAsset.decimals;
+
+        candleSeries.setData(candles);
+        const ema50Arr = calcEMAArray(candles, 50);
+        const ema200Arr = calcEMAArray(candles, 200);
+        ema50Series.setData(ema50Arr);
+        ema200Series.setData(ema200Arr);
+
+        const rsiArr = calcRSI(candles, 14);
+        const { kLine, dLine } = calcStoch(candles, 14, 3, 3);
+        const atr = calcATR(candles, 14);
+
+        // Map EMA values by time for fast lookup
+        const ema50Map = Object.fromEntries(ema50Arr.map(e => [e.time, e.value]));
+        const ema200Map = Object.fromEntries(ema200Arr.map(e => [e.time, e.value]));
+
+        // Scan historical candles to draw BUY/SELL Arrows (Markers)
+        const markers = [];
+        let lastSignal = null;
+
+        for (let i = 55; i < candles.length; i++) {
+          const c = candles[i];
+          const prev = candles[i - 1];
+          const c2 = candles[i - 2];
+          const e50 = ema50Map[c.time];
+          const e200 = ema200Map[c.time];
+          const k = kLine[i], d = dLine[i], prevK = kLine[i - 1], prevD = dLine[i - 1];
+          const rsi = rsiArr[i];
+          if (!e50 || k === null || d === null || prevK === null || rsi === null) continue;
+
+          // SMC: Fair Value Gap (FVG) detection
+          const bullFVG = c.low > c2.high && prev.close > prev.open;
+          const bearFVG = c.high < c2.low && prev.close < prev.open;
+
+          // Stochastic Crossovers
+          const stochBullCross = prevK <= prevD && k > d && k < 45;
+          const stochBearCross = prevK >= prevD && k < d && k > 55;
+
+          // Trend Alignment
+          const isUptrend = c.close > e50 && (!e200 || e50 > e200);
+          const isDowntrend = c.close < e50 && (!e200 || e50 < e200);
+
+          // Trigger BUY Arrow
+          if ((isUptrend && stochBullCross && rsi > 42 && rsi < 70) || (isUptrend && bullFVG && k < 60)) {
+            markers.push({
+              time: c.time, position: 'belowBar', color: '#10b981',
+              shape: 'arrowUp', text: bullFVG ? 'BUY (FVG)' : 'BUY'
+            });
+            lastSignal = { idx: i, dir: 'BUY', price: c.close, reason: bullFVG ? 'Bullish EMA + FVG' : 'Bullish EMA + Stoch' };
+          }
+          // Trigger SELL Arrow
+          else if ((isDowntrend && stochBearCross && rsi < 58 && rsi > 30) || (isDowntrend && bearFVG && k > 40)) {
+            markers.push({
+              time: c.time, position: 'aboveBar', color: '#ef4444',
+              shape: 'arrowDown', text: bearFVG ? 'SELL (FVG)' : 'SELL'
+            });
+            lastSignal = { idx: i, dir: 'SELL', price: c.close, reason: bearFVG ? 'Bearish EMA + FVG' : 'Bearish EMA + Stoch' };
+          }
+        }
+
+        candleSeries.setMarkers(markers);
+
+        // Evaluate Current Market State (Latest Candle)
+        const last = candles[candles.length - 1];
+        const curEma50 = ema50Map[last.time] || last.close;
+        const curEma200 = ema200Map[last.time] || curEma50;
+        const curK = kLine[candles.length - 1] || 50;
+        const curD = dLine[candles.length - 1] || 50;
+        const curRsi = rsiArr[candles.length - 1] || 50;
+
+        // Calculate Confluence Score (0 - 100)
+        let bullScore = 0, bearScore = 0;
+        if (last.close > curEma50) bullScore += 25; else bearScore += 25;
+        if (curEma50 > curEma200) bullScore += 20; else bearScore += 20;
+        if (curK > curD && curK < 75) bullScore += 25;
+        if (curK < curD && curK > 25) bearScore += 25;
+        if (curRsi > 50 && curRsi < 72) bullScore += 15;
+        if (curRsi < 50 && curRsi > 28) bearScore += 15;
+        if (lastSignal && candles.length - 1 - lastSignal.idx <= 5) {
+          if (lastSignal.dir === 'BUY') bullScore += 15; else bearScore += 15;
+        }
+
+        const dir = bullScore >= bearScore ? 'BUY' : 'SELL';
+        const score = Math.max(bullScore, bearScore);
+        const riskDist = atr * 1.5;
+
+        const entry = last.close;
+        const sl = dir === 'BUY' ? entry - riskDist : entry + riskDist;
+        const tp1 = dir === 'BUY' ? entry + riskDist * 1.5 : entry - riskDist * 1.5;
+        const tp2 = dir === 'BUY' ? entry + riskDist * 2.5 : entry - riskDist * 2.5;
+        const tp3 = dir === 'BUY' ? entry + riskDist * 4.0 : entry - riskDist * 4.0;
+
+        currentPlan = {
+          dir, entry, sl, tp1, tp2, tp3, atr, score,
+          bias: lastSignal && candles.length - 1 - lastSignal.idx <= 5
+            ? lastSignal.reason
+            : (dir === 'BUY' ? 'Bullish Quant Alignment' : 'Bearish Quant Alignment')
+        };
+
+        // Update Chart Overlay & Right Panel
+        document.getElementById('ovSym').textContent = currentAsset.id;
+        document.getElementById('ovEma50').textContent = curEma50.toFixed(dec);
+        document.getElementById('ovEma200').textContent = curEma200.toFixed(dec);
+        document.getElementById('ovStoch').textContent = `${curK.toFixed(1)} / ${curD.toFixed(1)}`;
+        document.getElementById('ovRsi').textContent = curRsi.toFixed(1);
+
+        document.getElementById('planSymbolLabel').textContent = currentAsset.id;
+        document.getElementById('scoreText').textContent = `${score}/100`;
+        document.getElementById('signalBias').textContent = currentPlan.bias;
+
+        const badge = document.getElementById('signalBadge');
+        badge.textContent = dir;
+        badge.className = 'badge ' + (dir === 'BUY' ? 'badge-buy' : 'badge-sell');
+
+        document.getElementById('valEntry').textContent = entry.toFixed(dec);
+        document.getElementById('valSL').textContent = sl.toFixed(dec);
+        document.getElementById('valTP1').textContent = tp1.toFixed(dec);
+        document.getElementById('valTP2').textContent = tp2.toFixed(dec);
+        document.getElementById('valTP3').textContent = tp3.toFixed(dec);
+        document.getElementById('valATR').textContent = atr.toFixed(dec);
+
+        document.getElementById('stEma').innerHTML = last.close > curEma50
+          ? '<span style="color:var(--green)">Bullish (លើ EMA50)</span>'
+          : '<span style="color:var(--red)">Bearish (ក្រោម EMA50)</span>';
+        document.getElementById('stSmc').innerHTML = lastSignal && candles.length - 1 - lastSignal.idx <= 5
+          ? `<span style="color:var(--amber)">${lastSignal.reason}</span>`
+          : '<span style="color:var(--text-muted)">Scanning FVG...</span>';
+        document.getElementById('stStoch').innerHTML = curK > curD
+          ? `<span style="color:var(--green)">Bull Cross (${curK.toFixed(0)})</span>`
+          : `<span style="color:var(--red)">Bear Cross (${curK.toFixed(0)})</span>`;
+        document.getElementById('stRsi').innerHTML = curRsi > 50
+          ? `<span style="color:var(--green)">${curRsi.toFixed(1)} (Bullish)</span>`
+          : `<span style="color:var(--red)">${curRsi.toFixed(1)} (Bearish)</span>`;
+
+        drawTradeLines(currentPlan, dec);
+        updateRiskCalc();
+        chart.timeScale().fitContent();
+
+        if (score >= 75) playAlertSound();
+
+      } catch (err) {
+        alert('បញ្ហាទាញទិន្នន័យ៖ ' + err.message);
+      }
+    }
+
+    // 7. Watchlist, Risk Calc, Journal & Settings
     function renderWatchlist() {
       const container = document.getElementById('watchlistContainer');
       container.innerHTML = '';
       ASSETS.forEach(asset => {
         const div = document.createElement('div');
         div.className = 'watch-item' + (asset.id === currentAsset.id ? ' active' : '');
-        div.onclick = () => selectAsset(asset);
+        div.onclick = () => { currentAsset = asset; renderWatchlist(); loadAndAnalyze(); };
         div.innerHTML = `
           <div>
             <div class="watch-sym">${asset.id}</div>
             <div class="watch-name">${asset.name}</div>
           </div>
-          <div class="watch-price">
-            <div>${asset.price}</div>
-            <div class="${asset.up ? 'chg-up' : 'chg-down'}">${asset.change}</div>
-          </div>
+          <span style="font-size:10px; color:var(--blue);">${asset.type === 'binance' ? 'FREE' : 'LIVE'}</span>
         `;
         container.appendChild(div);
       });
     }
 
-    // Load TradingView Chart
-    function loadChart(symbol, interval) {
-      document.getElementById('tv_chart_container').innerHTML = '';
-      new TradingView.widget({
-        autosize: true,
-        symbol: symbol,
-        interval: interval,
-        timezone: "Asia/Bangkok",
-        theme: "dark",
-        style: "1",
-        locale: "en",
-        toolbar_bg: "#111622",
-        enable_publishing: false,
-        hide_side_toolbar: false,
-        allow_symbol_change: true,
-        container_id: "tv_chart_container"
-      });
-    }
-
-    // Update Trade Plan UI
-    function renderTradePlan(asset) {
-      const p = asset.plan;
-      document.getElementById('planSymbolLabel').textContent = asset.id;
-      document.getElementById('signalBias').textContent = p.bias;
-      const badge = document.getElementById('signalBadge');
-      badge.textContent = p.dir;
-      badge.className = 'badge ' + (p.dir === 'BUY' ? 'badge-buy' : 'badge-sell');
-
-      document.getElementById('valEntry').textContent = p.entry;
-      document.getElementById('valSL').textContent = p.sl;
-      document.getElementById('valTP1').textContent = p.tp1;
-      document.getElementById('valTP2').textContent = p.tp2;
-      document.getElementById('valTP3').textContent = p.tp3;
-      document.getElementById('valRR').textContent = p.rr;
-      document.getElementById('cautionText').innerHTML = p.caution;
-      updateRiskCalc();
-    }
-
-    function selectAsset(asset) {
-      currentAsset = asset;
-      renderWatchlist();
-      renderTradePlan(asset);
-      loadChart(asset.tvSymbol, currentTF);
-    }
-
-    // Timeframe switcher
     document.querySelectorAll('.tf-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTF = btn.dataset.tf;
-        loadChart(currentAsset.tvSymbol, currentTF);
+        loadAndAnalyze();
       });
     });
 
-    // Risk Calculator
     function updateRiskCalc() {
+      if (!currentPlan) return;
       const bal = parseFloat(document.getElementById('inpBalance').value) || 0;
       const pct = parseFloat(document.getElementById('inpRiskPct').value) || 0;
       const riskDollar = (bal * pct) / 100;
       document.getElementById('outRiskDollar').textContent = '$' + riskDollar.toFixed(2);
 
-      const slDist = Math.abs(currentAsset.plan.entry - currentAsset.plan.sl);
+      const slDist = Math.abs(currentPlan.entry - currentPlan.sl);
       let lot = 0.01;
-      if (currentAsset.id === 'XAUUSD' && slDist > 0) {
-        lot = riskDollar / (slDist * 100);
-      } else if (slDist > 0) {
-        lot = riskDollar / (slDist * 100000);
-      }
+      if (currentAsset.id === 'XAUUSD' && slDist > 0) lot = riskDollar / (slDist * 100);
+      else if (currentAsset.type === 'binance' && slDist > 0) lot = riskDollar / slDist;
+      else if (slDist > 0) lot = riskDollar / (slDist * 100000);
       document.getElementById('outLot').textContent = Math.max(0.01, lot).toFixed(2);
     }
 
-    // Mock AI Refresh
-   async function runMockAI() {
-  const btn = document.querySelector('.btn-analyze');
-  const originalText = btn.textContent;
-  btn.textContent = '⏳ កំពុងវិភាគ...';
-  btn.disabled = true;
-
-  try {
-    // បើ Deploy លើ Render សូមប្ដូរ URL នេះទៅជា Render URL របស់អ្នក
-   const response = await fetch('https://aiforex-h478.onrender.com/api/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        symbol: currentAsset.id,
-        timeframe: currentTF
-      })
-    });
-
-    const data = await response.json();
-    if (!data.success) throw new Error(data.error);
-
-    // បញ្ចូលលទ្ធផល AI ថ្មីទៅក្នុង Trade Plan ហើយ Update UI
-    currentAsset.plan = data.plan;
-    renderTradePlan(currentAsset);
-
-  } catch (err) {
-    alert('មានបញ្ហាក្នុងការវិភាគ៖ ' + err.message);
-  } finally {
-    btn.textContent = originalText;
-    btn.disabled = false;
-  }
-}
-
-    // LocalStorage Trade Journal
     function saveToJournal() {
-      const logs = JSON.parse(localStorage.getItem('trade_journal') || '[]');
+      if (!currentPlan) return;
+      const logs = JSON.parse(localStorage.getItem('algo_journal') || '[]');
       logs.unshift({
-        sym: currentAsset.id,
-        dir: currentAsset.plan.dir,
-        entry: currentAsset.plan.entry,
+        sym: currentAsset.id, dir: currentPlan.dir,
+        entry: currentPlan.entry.toFixed(currentAsset.decimals),
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       });
-      localStorage.setItem('trade_journal', JSON.stringify(logs.slice(0, 5)));
+      localStorage.setItem('algo_journal', JSON.stringify(logs.slice(0, 6)));
       renderJournal();
     }
 
     function renderJournal() {
-      const logs = JSON.parse(localStorage.getItem('trade_journal') || '[]');
-      const el = document.getElementById('journalList');
-      if (!logs.length) {
-        el.innerHTML = '<div style="font-size:11px; color:var(--text-muted);">មិនទាន់មានកំណត់ត្រានៅឡើយទេ។</div>';
-        return;
-      }
-      el.innerHTML = logs.map(l => `
-        <div class="journal-item">
-          <span><strong style="color:${l.dir === 'BUY' ? 'var(--green)' : 'var(--red)'}">${l.dir}</strong> ${l.sym} @ ${l.entry}</span>
-          <span>${l.time}</span>
-        </div>
-      `).join('');
+      const logs = JSON.parse(localStorage.getItem('algo_journal') || '[]');
+      document.getElementById('journalList').innerHTML = logs.length
+        ? logs.map(l => `<div class="journal-item"><span><strong style="color:${l.dir==='BUY'?'var(--green)':'var(--red)'}">${l.dir}</strong> ${l.sym} @ ${l.entry}</span><span>${l.time}</span></div>`).join('')
+        : '<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">មិនទាន់មានកំណត់ត្រាទេ។</div>';
     }
 
-    // Init
+    function openSettings() {
+      document.getElementById('tdKeyInput').value = localStorage.getItem('twelvedata_key') || '';
+      document.getElementById('settingsModal').style.display = 'flex';
+    }
+    function closeSettings() { document.getElementById('settingsModal').style.display = 'none'; }
+    function saveSettings() {
+      localStorage.setItem('twelvedata_key', document.getElementById('tdKeyInput').value.trim());
+      closeSettings();
+      loadAndAnalyze();
+    }
+
+    // Init & Auto-Refresh every 60s
     renderWatchlist();
-    renderTradePlan(currentAsset);
     renderJournal();
-    loadChart(currentAsset.tvSymbol, currentTF);
+    loadAndAnalyze();
+    setInterval(loadAndAnalyze, 60000);
   </script>
 </body>
 </html>
