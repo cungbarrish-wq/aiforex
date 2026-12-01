@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Algo Quant Terminal — Algo + KLineChart + TradingView</title>
+  <title>Algo Quant Terminal — Algo + KLineChart + TradingView + Split</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
   <style>
@@ -82,6 +82,16 @@
 
     /* Center Chart Area */
     .chart-area { position: relative; background: #0b0e14; display: flex; flex-direction: column; overflow: hidden; }
+    .chart-area.split-mode {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      background: var(--border);
+    }
+    .chart-area.split-mode #algo_chart_wrapper {
+      position: relative;
+      overflow: hidden;
+    }
     #algo_chart_wrapper, #kline_chart_wrapper, #tv_chart_container { width: 100%; height: 100%; }
     #kline_chart_wrapper, #tv_chart_container { display: none; }
     #kline_chart_wrapper { flex-direction: column; }
@@ -170,6 +180,7 @@
       .workspace { grid-template-columns: 1fr; overflow-y: auto; }
       body { overflow: auto; height: auto; }
       .chart-area { height: 520px; }
+      .chart-area.split-mode { grid-template-columns: 1fr; height: 900px; }
     }
   </style>
 </head>
@@ -182,11 +193,12 @@
     </div>
 
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-      <!-- 3-Mode Chart Switcher -->
+      <!-- 4-Mode Chart Switcher -->
       <div class="mode-group">
         <button class="mode-btn active" id="btnModeAlgo" onclick="switchChartMode('algo')">📊 Algo</button>
         <button class="mode-btn" id="btnModeKLine" onclick="switchChartMode('kline')">📐 KLineChart</button>
         <button class="mode-btn" id="btnModeTV" onclick="switchChartMode('tv')">✏️ TradingView</button>
+        <button class="mode-btn" id="btnModeSplit" onclick="switchChartMode('split')">◫ Split</button>
       </div>
 
       <div class="tf-group" id="tfGroup">
@@ -218,7 +230,7 @@
       </div>
     </aside>
 
-    <!-- Center: 3-Mode Chart Area -->
+    <!-- Center: 4-Mode Chart Area -->
     <section class="chart-area">
       <!-- Mode 1: Algo Chart (Lightweight Charts) -->
       <div id="algo_chart_wrapper">
@@ -351,7 +363,7 @@
 
     let currentAsset = ASSETS[0];
     let currentTF = '15';
-    let currentMode = 'algo'; // 'algo' | 'kline' | 'tv'
+    let currentMode = 'algo'; // 'algo' | 'kline' | 'tv' | 'split'
     let currentPlan = null;
     let latestCandles = [];
     let priceLines = [];
@@ -470,24 +482,37 @@
       if (currentPlan) drawKLineTradeLines(currentPlan, currentAsset.decimals);
     }
 
-    // 3. Switch Chart Modes
+    // 3. Switch Chart Modes (Algo, KLineChart, TradingView, Split)
     function switchChartMode(mode) {
       currentMode = mode;
+      const chartArea = document.querySelector('.chart-area');
+      chartArea.classList.toggle('split-mode', mode === 'split');
+
       document.getElementById('btnModeAlgo').classList.toggle('active', mode === 'algo');
       document.getElementById('btnModeKLine').classList.toggle('active', mode === 'kline');
       document.getElementById('btnModeTV').classList.toggle('active', mode === 'tv');
+      document.getElementById('btnModeSplit').classList.toggle('active', mode === 'split');
 
-      document.getElementById('algo_chart_wrapper').style.display = mode === 'algo' ? 'block' : 'none';
+      document.getElementById('algo_chart_wrapper').style.display = (mode === 'algo' || mode === 'split') ? 'block' : 'none';
       document.getElementById('kline_chart_wrapper').style.display = mode === 'kline' ? 'flex' : 'none';
-      document.getElementById('tv_chart_container').style.display = mode === 'tv' ? 'block' : 'none';
+      document.getElementById('tv_chart_container').style.display = (mode === 'tv' || mode === 'split') ? 'block' : 'none';
 
       if (mode === 'kline') {
         initKLineChart();
         setTimeout(() => { klineChart.resize(); syncKLineData(); }, 50);
       } else if (mode === 'tv') {
         loadTVChart();
+      } else if (mode === 'split') {
+        loadTVChart();
+        setTimeout(() => {
+          chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
+          chart.timeScale().fitContent();
+        }, 60);
       } else {
-        chart.timeScale().fitContent();
+        setTimeout(() => {
+          chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
+          chart.timeScale().fitContent();
+        }, 60);
       }
     }
 
@@ -746,7 +771,7 @@
         div.onclick = () => {
           currentAsset = asset;
           renderWatchlist();
-          if (currentMode === 'tv') loadTVChart();
+          if (currentMode === 'tv' || currentMode === 'split') loadTVChart();
           runBackendQuant().then(() => startLiveFeed());
         };
         div.innerHTML = `
@@ -765,7 +790,7 @@
         document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTF = btn.dataset.tf;
-        if (currentMode === 'tv') loadTVChart();
+        if (currentMode === 'tv' || currentMode === 'split') loadTVChart();
         runBackendQuant().then(() => startLiveFeed());
       });
     });
