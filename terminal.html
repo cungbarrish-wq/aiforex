@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Algo Quant Terminal — Dual Chart + Backend Engine</title>
+  <title>Algo Quant Terminal — Algo + KLineChart + TradingView</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
   <style>
     :root {
       --bg-main: #0b0e14;
@@ -36,14 +37,15 @@
     }
 
     .topbar {
-      height: 54px;
+      min-height: 54px;
       background: var(--bg-panel);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 14px;
+      padding: 6px 14px;
       gap: 10px;
+      flex-wrap: wrap;
     }
     .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
     .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
@@ -61,7 +63,7 @@
     .btn-action:hover { filter: brightness(1.12); }
     .btn-action:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    .workspace { flex: 1; display: grid; grid-template-columns: 210px 1fr 330px; overflow: hidden; }
+    .workspace { flex: 1; display: grid; grid-template-columns: 205px 1fr 330px; overflow: hidden; }
 
     .sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
     .panel-title {
@@ -79,9 +81,23 @@
     .watch-name { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 
     /* Center Chart Area */
-    .chart-area { position: relative; background: #0b0e14; display: flex; flex-direction: column; }
-    #algo_chart_wrapper, #tv_chart_container { width: 100%; height: 100%; }
-    #tv_chart_container { display: none; }
+    .chart-area { position: relative; background: #0b0e14; display: flex; flex-direction: column; overflow: hidden; }
+    #algo_chart_wrapper, #kline_chart_wrapper, #tv_chart_container { width: 100%; height: 100%; }
+    #kline_chart_wrapper, #tv_chart_container { display: none; }
+    #kline_chart_wrapper { flex-direction: column; }
+
+    .kline-toolbar {
+      display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+      background: var(--bg-panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .k-tool-btn {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-primary);
+      padding: 4px 8px; border-radius: 5px; font-size: 11px; cursor: pointer; font-weight: 600;
+    }
+    .k-tool-btn:hover, .k-tool-btn.active { border-color: var(--blue); color: var(--blue); background: var(--blue-bg); }
+    .k-tool-btn.danger { color: var(--red); }
+    .k-tool-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
     .chart-overlay {
       position: absolute; top: 10px; left: 12px; z-index: 10;
       display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none;
@@ -166,9 +182,10 @@
     </div>
 
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-      <!-- Chart Mode Switcher -->
+      <!-- 3-Mode Chart Switcher -->
       <div class="mode-group">
-        <button class="mode-btn active" id="btnModeAlgo" onclick="switchChartMode('algo')">📊 Algo Chart</button>
+        <button class="mode-btn active" id="btnModeAlgo" onclick="switchChartMode('algo')">📊 Algo</button>
+        <button class="mode-btn" id="btnModeKLine" onclick="switchChartMode('kline')">📐 KLineChart</button>
         <button class="mode-btn" id="btnModeTV" onclick="switchChartMode('tv')">✏️ TradingView</button>
       </div>
 
@@ -193,7 +210,7 @@
       </div>
       <div id="watchlistContainer"></div>
       <div style="padding:12px; font-size:11px; color:var(--text-muted); line-height:1.5;">
-        <strong style="color:var(--text-primary);">Algo Chart Legend:</strong><br>
+        <strong style="color:var(--text-primary);">Chart Legend:</strong><br>
         <span style="color:#3b82f6;">━━</span> EMA 50 &amp; Entry<br>
         <span style="color:#f59e0b;">━━</span> EMA 200<br>
         <span style="color:#10b981;">▲</span> BUY / TP1–TP3<br>
@@ -201,9 +218,9 @@
       </div>
     </aside>
 
-    <!-- Center: Dual Chart Area -->
+    <!-- Center: 3-Mode Chart Area -->
     <section class="chart-area">
-      <!-- Mode 1: Algo Chart (Auto Entry, SL, TP, EMA, Arrows) -->
+      <!-- Mode 1: Algo Chart (Lightweight Charts) -->
       <div id="algo_chart_wrapper">
         <div class="chart-overlay">
           <div class="pill">Asset: <strong id="ovSym">XAUUSD</strong></div>
@@ -215,7 +232,24 @@
         <div id="algo_chart_container" style="width:100%; height:100%;"></div>
       </div>
 
-      <!-- Mode 2: TradingView Widget (Manual Drawing Tools) -->
+      <!-- Mode 2: KLineChart (Drawing Tools + Indicators + Auto TP/SL) -->
+      <div id="kline_chart_wrapper">
+        <div class="kline-toolbar">
+          <button class="k-tool-btn" onclick="klineDraw('segment')">╱ Trendline</button>
+          <button class="k-tool-btn" onclick="klineDraw('horizontalStraightLine')">━ H-Line</button>
+          <button class="k-tool-btn" onclick="klineDraw('fibonacciLine')">📊 Fibo</button>
+          <button class="k-tool-btn" onclick="klineDraw('parallelStraightLine')">∥ Channel</button>
+          <button class="k-tool-btn danger" onclick="klineClearDrawings()">🗑️ Clear</button>
+          <span class="k-tool-sep"></span>
+          <button class="k-tool-btn active" id="btnIndEMA" onclick="toggleKLineInd('EMA', true)">EMA</button>
+          <button class="k-tool-btn active" id="btnIndKDJ" onclick="toggleKLineInd('KDJ', false)">Stoch/KDJ</button>
+          <button class="k-tool-btn" id="btnIndRSI" onclick="toggleKLineInd('RSI', false)">RSI</button>
+          <button class="k-tool-btn" id="btnIndMACD" onclick="toggleKLineInd('MACD', false)">MACD</button>
+        </div>
+        <div id="kline_chart_container" style="flex:1; width:100%;"></div>
+      </div>
+
+      <!-- Mode 3: TradingView Widget -->
       <div id="tv_chart_container"></div>
     </section>
 
@@ -317,9 +351,11 @@
 
     let currentAsset = ASSETS[0];
     let currentTF = '15';
-    let currentMode = 'algo'; // 'algo' or 'tv'
+    let currentMode = 'algo'; // 'algo' | 'kline' | 'tv'
     let currentPlan = null;
+    let latestCandles = [];
     let priceLines = [];
+    let liveWS = null;
 
     // 1. Setup Lightweight Chart (Algo Mode)
     const algoEl = document.getElementById('algo_chart_container');
@@ -330,7 +366,6 @@
       rightPriceScale: { borderColor: '#232d42' },
       timeScale: { borderColor: '#232d42', timeVisible: true, secondsVisible: false }
     });
-
     const candleSeries = chart.addCandlestickSeries({
       upColor: '#10b981', downColor: '#ef4444',
       borderVisible: false, wickUpColor: '#10b981', wickDownColor: '#ef4444'
@@ -342,15 +377,118 @@
       chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
     }).observe(algoEl);
 
-    // Switch between Algo Chart and TradingView
+    // 2. Setup KLineChart (Lazy Init when first opened)
+    let klineChart = null;
+    const klineIndPanes = { EMA: 'candle_pane', KDJ: null, RSI: null, MACD: null };
+
+    function initKLineChart() {
+      if (klineChart) return;
+      klineChart = klinecharts.init('kline_chart_container');
+      klineChart.setStyles({
+        grid: {
+          horizontal: { color: '#161d2d' },
+          vertical: { color: '#161d2d' }
+        },
+        candle: {
+          bar: { upColor: '#10b981', downColor: '#ef4444', noChangeColor: '#8a96ad' }
+        }
+      });
+      klineChart.createIndicator({ name: 'EMA', calcParams: [50, 200] }, true, { id: 'candle_pane' });
+      klineIndPanes.KDJ = klineChart.createIndicator('KDJ', false);
+
+      new ResizeObserver(() => {
+        if (klineChart && currentMode === 'kline') klineChart.resize();
+      }).observe(document.getElementById('kline_chart_container'));
+    }
+
+    function klineDraw(overlayName) {
+      if (!klineChart) return;
+      klineChart.createOverlay(overlayName);
+    }
+
+    function klineClearDrawings() {
+      if (!klineChart) return;
+      klineChart.removeOverlay();
+      if (currentPlan) drawKLineTradeLines(currentPlan, currentAsset.decimals);
+    }
+
+    function toggleKLineInd(name, isMain) {
+      if (!klineChart) return;
+      const btn = document.getElementById('btnInd' + name);
+      if (isMain) {
+        if (btn.classList.contains('active')) {
+          klineChart.removeIndicator('candle_pane', name);
+          btn.classList.remove('active');
+        } else {
+          klineChart.createIndicator({ name: 'EMA', calcParams: [50, 200] }, true, { id: 'candle_pane' });
+          btn.classList.add('active');
+        }
+      } else {
+        if (klineIndPanes[name]) {
+          klineChart.removeIndicator(klineIndPanes[name], name);
+          klineIndPanes[name] = null;
+          btn.classList.remove('active');
+        } else {
+          klineIndPanes[name] = klineChart.createIndicator(name, false);
+          btn.classList.add('active');
+        }
+      }
+    }
+
+    function drawKLineTradeLines(plan, decimals) {
+      if (!klineChart || !plan || !latestCandles.length) return;
+      klineChart.removeOverlay({ groupId: 'trade_plan' });
+      const lastTs = latestCandles[latestCandles.length - 1].time * 1000;
+
+      const addKLine = (price, color) => {
+        klineChart.createOverlay({
+          name: 'priceLine',
+          groupId: 'trade_plan',
+          lock: true,
+          points: [{ timestamp: lastTs, value: Number(price.toFixed(decimals)) }],
+          styles: {
+            line: { color, size: 2, style: 'dashed' },
+            text: { color: '#ffffff', backgroundColor: color }
+          }
+        });
+      };
+
+      addKLine(plan.entry, '#3b82f6');
+      addKLine(plan.sl, '#ef4444');
+      addKLine(plan.tp1, '#10b981');
+      addKLine(plan.tp2, '#10b981');
+      addKLine(plan.tp3, '#059669');
+    }
+
+    function syncKLineData() {
+      if (!klineChart || !latestCandles.length) return;
+      klineChart.setPriceVolumePrecision(currentAsset.decimals, 2);
+      klineChart.applyNewData(latestCandles.map(c => ({
+        timestamp: c.time * 1000,
+        open: c.open, high: c.high, low: c.low, close: c.close, volume: 1
+      })));
+      if (currentPlan) drawKLineTradeLines(currentPlan, currentAsset.decimals);
+    }
+
+    // 3. Switch Chart Modes
     function switchChartMode(mode) {
       currentMode = mode;
       document.getElementById('btnModeAlgo').classList.toggle('active', mode === 'algo');
+      document.getElementById('btnModeKLine').classList.toggle('active', mode === 'kline');
       document.getElementById('btnModeTV').classList.toggle('active', mode === 'tv');
+
       document.getElementById('algo_chart_wrapper').style.display = mode === 'algo' ? 'block' : 'none';
+      document.getElementById('kline_chart_wrapper').style.display = mode === 'kline' ? 'flex' : 'none';
       document.getElementById('tv_chart_container').style.display = mode === 'tv' ? 'block' : 'none';
-      if (mode === 'tv') loadTVChart();
-      else chart.timeScale().fitContent();
+
+      if (mode === 'kline') {
+        initKLineChart();
+        setTimeout(() => { klineChart.resize(); syncKLineData(); }, 50);
+      } else if (mode === 'tv') {
+        loadTVChart();
+      } else {
+        chart.timeScale().fitContent();
+      }
     }
 
     function loadTVChart() {
@@ -372,7 +510,7 @@
       });
     }
 
-    // Draw Auto Entry, SL, TP1, TP2, TP3 Lines on Algo Chart
+    // Draw Auto Entry, SL, TP Lines on Algo Chart + KLineChart
     function drawTradeLines(plan, decimals) {
       priceLines.forEach(l => candleSeries.removePriceLine(l));
       priceLines = [];
@@ -392,11 +530,13 @@
       addLine(plan.tp1, '#10b981', 'TP 1 (1:1.5)', LightweightCharts.LineStyle.Dotted);
       addLine(plan.tp2, '#10b981', 'TP 2 (1:2.5)', LightweightCharts.LineStyle.Dashed);
       addLine(plan.tp3, '#059669', 'TP 3 (1:4.0)', LightweightCharts.LineStyle.Dotted);
+
+      if (klineChart) drawKLineTradeLines(plan, decimals);
     }
 
-    // Compute EMA & BUY/SELL Arrows for Algo Chart from Backend Candles
     function renderAlgoChart(candles, plan, decimals) {
       if (!candles || !candles.length) return;
+      latestCandles = candles;
       candleSeries.setData(candles);
 
       const calcEMA = (period) => {
@@ -432,6 +572,8 @@
       candleSeries.setMarkers(markers);
       drawTradeLines(plan, decimals);
       chart.timeScale().fitContent();
+
+      if (klineChart) syncKLineData();
     }
 
     function playAlertSound() {
@@ -446,7 +588,7 @@
       } catch (e) {}
     }
 
-    // 2. Call Backend Auto Indicator (/api/quant)
+    // 4. Call Backend Auto Indicator (/api/quant)
     async function runBackendQuant() {
       const btn = document.getElementById('btnQuantRun');
       const oldText = btn.textContent;
@@ -513,7 +655,7 @@
       }
     }
 
-    // 3. Call Backend Gemini AI (/api/analyze)
+    // 5. Call Backend Gemini AI (/api/analyze)
     async function runBackendAI() {
       const btn = document.getElementById('btnAiRun');
       const oldText = btn.textContent;
@@ -564,7 +706,37 @@
       }
     }
 
-    // 4. Watchlist, Risk Calc & Journal
+    // 6. Real-Time Live Feed (Binance WebSocket + 30s Auto-Refresh for XAUUSD/Forex)
+    function startLiveFeed() {
+      if (liveWS) { liveWS.close(); liveWS = null; }
+      if (currentAsset.id === 'BTCUSD' || currentAsset.id === 'ETHUSD') {
+        const sym = currentAsset.id === 'BTCUSD' ? 'btcusdt' : 'ethusdt';
+        const tfMap = { '5': '5m', '15': '15m', '60': '1h', '240': '4h', 'D': '1d' };
+        liveWS = new WebSocket(`wss://stream.binance.com:9443/ws/${sym}@kline_${tfMap[currentTF] || '15m'}`);
+        liveWS.onmessage = (event) => {
+          const k = JSON.parse(event.data).k;
+          if (!k) return;
+          const bar = {
+            time: Math.floor(k.t / 1000),
+            open: parseFloat(k.o), high: parseFloat(k.h), low: parseFloat(k.l), close: parseFloat(k.c)
+          };
+          candleSeries.update(bar);
+          if (klineChart) {
+            klineChart.updateData({
+              timestamp: k.t, open: bar.open, high: bar.high, low: bar.low, close: bar.close, volume: parseFloat(k.v)
+            });
+          }
+        };
+      }
+    }
+
+    setInterval(() => {
+      if (currentMode !== 'tv' && currentAsset.id !== 'BTCUSD' && currentAsset.id !== 'ETHUSD') {
+        runBackendQuant();
+      }
+    }, 30000);
+
+    // 7. Watchlist, Risk Calc & Journal
     function renderWatchlist() {
       const container = document.getElementById('watchlistContainer');
       container.innerHTML = '';
@@ -575,7 +747,7 @@
           currentAsset = asset;
           renderWatchlist();
           if (currentMode === 'tv') loadTVChart();
-          runBackendQuant();
+          runBackendQuant().then(() => startLiveFeed());
         };
         div.innerHTML = `
           <div>
@@ -594,7 +766,7 @@
         btn.classList.add('active');
         currentTF = btn.dataset.tf;
         if (currentMode === 'tv') loadTVChart();
-        runBackendQuant();
+        runBackendQuant().then(() => startLiveFeed());
       });
     });
 
@@ -635,7 +807,7 @@
     // Init
     renderWatchlist();
     renderJournal();
-    runBackendQuant();
+    runBackendQuant().then(() => startLiveFeed());
   </script>
 </body>
 </html>
