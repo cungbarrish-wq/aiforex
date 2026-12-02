@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Algo Quant Terminal — Algo + KLineChart + TradingView + Split</title>
+  <title>Algo Quant Terminal — Auto Hit Point & Journal</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
   <style>
@@ -63,7 +63,7 @@
     .btn-action:hover { filter: brightness(1.12); }
     .btn-action:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    .workspace { flex: 1; display: grid; grid-template-columns: 205px 1fr 330px; overflow: hidden; }
+    .workspace { flex: 1; display: grid; grid-template-columns: 205px 1fr 340px; overflow: hidden; }
 
     .sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
     .panel-title {
@@ -82,16 +82,8 @@
 
     /* Center Chart Area */
     .chart-area { position: relative; background: #0b0e14; display: flex; flex-direction: column; overflow: hidden; }
-    .chart-area.split-mode {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2px;
-      background: var(--border);
-    }
-    .chart-area.split-mode #algo_chart_wrapper {
-      position: relative;
-      overflow: hidden;
-    }
+    .chart-area.split-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border); }
+    .chart-area.split-mode #algo_chart_wrapper { position: relative; overflow: hidden; }
     #algo_chart_wrapper, #kline_chart_wrapper, #tv_chart_container { width: 100%; height: 100%; }
     #kline_chart_wrapper, #tv_chart_container { display: none; }
     #kline_chart_wrapper { flex-direction: column; }
@@ -120,7 +112,7 @@
 
     /* Right Panel */
     .sidebar-right { background: var(--bg-panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; padding-bottom: 16px; }
-    .plan-body { padding: 13px; display: flex; flex-direction: column; gap: 11px; }
+    .plan-body { padding: 13px; display: flex; flex-direction: column; gap: 10px; }
     .signal-header {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
       padding: 11px; display: flex; justify-content: space-between; align-items: center;
@@ -130,13 +122,24 @@
     .badge-sell { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
     .badge-wait { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
 
+    /* Hit Point Live Tracker Banner */
+    .hit-banner {
+      background: var(--bg-card); border: 1px dashed var(--border); border-radius: 8px;
+      padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 11.5px;
+    }
+    .hit-banner.active { border-color: var(--blue); background: var(--blue-bg); }
+    .hit-banner.win { border-color: var(--green); background: var(--green-bg); }
+    .hit-banner.loss { border-color: var(--red); background: var(--red-bg); }
+
     .levels-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .level-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px; }
-    .level-label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+    .level-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px; position: relative; }
+    .level-label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
     .level-val { font-size: 14px; font-weight: 700; }
     .val-entry { color: var(--blue); }
     .val-sl { color: var(--red); }
     .val-tp { color: var(--green); }
+    .hit-tag { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; display: none; }
+    .hit-tag.show { display: inline-block; }
 
     .strategy-box {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
@@ -146,14 +149,8 @@
     .strat-row:last-child { border-bottom: none; }
 
     .ai-caution-box {
-      display: none;
-      background: rgba(139, 92, 246, 0.14);
-      border: 1px solid var(--purple);
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 11.5px;
-      color: #ddd6fe;
-      line-height: 1.5;
+      display: none; background: rgba(139, 92, 246, 0.14); border: 1px solid var(--purple);
+      border-radius: 8px; padding: 10px; font-size: 11.5px; color: #ddd6fe; line-height: 1.5;
     }
     .ai-caution-box strong { color: #a78bfa; display: block; margin-bottom: 4px; }
 
@@ -167,14 +164,21 @@
     }
     .calc-result { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 12px; }
 
-    .btn-save {
-      width: 100%; background: var(--green); color: #052e16; border: none;
-      padding: 9px; border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer;
+    /* Journal Stats */
+    .stats-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center;
     }
+    .stat-num { font-size: 14px; font-weight: 800; }
+    .stat-lbl { font-size: 10px; color: var(--text-muted); }
+
     .journal-item {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px;
-      padding: 7px 10px; font-size: 11px; display: flex; justify-content: space-between; color: var(--text-muted); margin-top: 5px;
+      padding: 7px 10px; font-size: 11px; display: flex; justify-content: space-between; align-items: center;
+      color: var(--text-muted); margin-top: 5px;
     }
+    .j-win { color: var(--green); font-weight: 700; }
+    .j-loss { color: var(--red); font-weight: 700; }
 
     @media (max-width: 1024px) {
       .workspace { grid-template-columns: 1fr; overflow-y: auto; }
@@ -193,7 +197,6 @@
     </div>
 
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-      <!-- 4-Mode Chart Switcher -->
       <div class="mode-group">
         <button class="mode-btn active" id="btnModeAlgo" onclick="switchChartMode('algo')">📊 Algo</button>
         <button class="mode-btn" id="btnModeKLine" onclick="switchChartMode('kline')">📐 KLineChart</button>
@@ -232,7 +235,6 @@
 
     <!-- Center: 4-Mode Chart Area -->
     <section class="chart-area">
-      <!-- Mode 1: Algo Chart (Lightweight Charts) -->
       <div id="algo_chart_wrapper">
         <div class="chart-overlay">
           <div class="pill">Asset: <strong id="ovSym">XAUUSD</strong></div>
@@ -244,7 +246,6 @@
         <div id="algo_chart_container" style="width:100%; height:100%;"></div>
       </div>
 
-      <!-- Mode 2: KLineChart (Drawing Tools + Indicators + Auto TP/SL) -->
       <div id="kline_chart_wrapper">
         <div class="kline-toolbar">
           <button class="k-tool-btn" onclick="klineDraw('segment')">╱ Trendline</button>
@@ -261,23 +262,20 @@
         <div id="kline_chart_container" style="flex:1; width:100%;"></div>
       </div>
 
-      <!-- Mode 3: TradingView Widget -->
       <div id="tv_chart_container"></div>
     </section>
 
-    <!-- Right: Trade Plan & Risk Calculator -->
+    <!-- Right: Strategy Engine + Hit Point + Auto Journal -->
     <aside class="sidebar-right">
       <div class="panel-title">
-       <div class="panel-title">
         <span>Strategy Engine</span>
         <div style="display:flex; align-items:center; gap:6px;">
           <label style="font-size:10px; color:var(--text-muted);">Min%:</label>
           <input type="number" id="inpMinScore" value="70" min="0" max="100" step="5"
-            style="width:48px; background:var(--bg-main); border:1px solid var(--border); color:#fff; border-radius:4px; padding:2px 4px; font-size:11px; text-align:center;"
+            style="width:46px; background:var(--bg-main); border:1px solid var(--border); color:#fff; border-radius:4px; padding:2px 4px; font-size:11px; text-align:center;"
             onchange="runBackendQuant()" />
           <span id="planSymbolLabel" style="color: var(--blue);">XAUUSD</span>
         </div>
-      </div>
       </div>
 
       <div class="plan-body">
@@ -289,25 +287,46 @@
           <span id="signalBadge" class="badge badge-wait">WAIT</span>
         </div>
 
+        <!-- Live Hit Point Status -->
+        <div id="hitBanner" class="hit-banner">
+          <span>🎯 Hit Point:</span>
+          <strong id="hitStatusText" style="color:var(--amber);">SCANNING...</strong>
+        </div>
+
         <div class="levels-grid">
           <div class="level-card">
-            <div class="level-label">Entry Zone</div>
+            <div class="level-label">
+              <span>Entry Zone</span>
+              <span id="tagEntry" class="hit-tag" style="background:var(--blue-bg); color:var(--blue);">👈 HIT</span>
+            </div>
             <div id="valEntry" class="level-val val-entry">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">Stop Loss (SL)</div>
+            <div class="level-label">
+              <span>Stop Loss (SL)</span>
+              <span id="tagSL" class="hit-tag" style="background:var(--red-bg); color:var(--red);">❌ HIT</span>
+            </div>
             <div id="valSL" class="level-val val-sl">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">TP 1 (1:1.5)</div>
+            <div class="level-label">
+              <span>TP 1 (1:1.5)</span>
+              <span id="tagTP1" class="hit-tag" style="background:var(--green-bg); color:var(--green);">✅ HIT</span>
+            </div>
             <div id="valTP1" class="level-val val-tp">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">TP 2 (1:2.5)</div>
+            <div class="level-label">
+              <span>TP 2 (1:2.5)</span>
+              <span id="tagTP2" class="hit-tag" style="background:var(--green-bg); color:var(--green);">✅ HIT</span>
+            </div>
             <div id="valTP2" class="level-val val-tp">--</div>
           </div>
           <div class="level-card">
-            <div class="level-label">TP 3 (1:4.0)</div>
+            <div class="level-label">
+              <span>TP 3 (1:4.0)</span>
+              <span id="tagTP3" class="hit-tag" style="background:var(--green-bg); color:var(--green);">🏆 HIT</span>
+            </div>
             <div id="valTP3" class="level-val val-tp">--</div>
           </div>
           <div class="level-card">
@@ -347,10 +366,17 @@
           </div>
         </div>
 
-        <button class="btn-save" onclick="saveToJournal()">+ Save to Trade Journal</button>
-
+        <!-- Auto Journal Win / Loss Statistics -->
         <div>
-          <div style="font-size:11px; color:var(--text-muted); font-weight:700;">RECENT JOURNAL</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:11px; color:var(--text-muted); font-weight:700;">AUTO TRADE JOURNAL</span>
+            <button onclick="clearJournal()" style="background:none; border:none; color:var(--red); font-size:10px; cursor:pointer; font-weight:600;">🗑️ Reset</button>
+          </div>
+          <div class="stats-bar">
+            <div><div id="statWin" class="stat-num" style="color:var(--green);">0</div><div class="stat-lbl">WIN ✅</div></div>
+            <div><div id="statLoss" class="stat-num" style="color:var(--red);">0</div><div class="stat-lbl">LOSS ❌</div></div>
+            <div><div id="statRate" class="stat-num" style="color:var(--blue);">0%</div><div class="stat-lbl">WIN RATE</div></div>
+          </div>
           <div id="journalList"></div>
         </div>
       </div>
@@ -371,13 +397,14 @@
 
     let currentAsset = ASSETS[0];
     let currentTF = '15';
-    let currentMode = 'algo'; // 'algo' | 'kline' | 'tv' | 'split'
+    let currentMode = 'algo';
     let currentPlan = null;
+    let trackedTrade = null; // { sym, dir, entry, sl, tp1, tp2, tp3, state: 'WAITING'|'ACTIVE'|'CLOSED', logged: false, hitTP1: false, hitTP2: false, hitTP3: false }
     let latestCandles = [];
     let priceLines = [];
     let liveWS = null;
 
-    // 1. Setup Lightweight Chart (Algo Mode)
+    // 1. Lightweight Chart (Algo Mode)
     const algoEl = document.getElementById('algo_chart_container');
     const chart = LightweightCharts.createChart(algoEl, {
       layout: { background: { color: '#0b0e14' }, textColor: '#8a96ad' },
@@ -397,7 +424,7 @@
       chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
     }).observe(algoEl);
 
-    // 2. Setup KLineChart (Lazy Init when first opened)
+    // 2. KLineChart
     let klineChart = null;
     const klineIndPanes = { EMA: 'candle_pane', KDJ: null, RSI: null, MACD: null };
 
@@ -405,13 +432,8 @@
       if (klineChart) return;
       klineChart = klinecharts.init('kline_chart_container');
       klineChart.setStyles({
-        grid: {
-          horizontal: { color: '#161d2d' },
-          vertical: { color: '#161d2d' }
-        },
-        candle: {
-          bar: { upColor: '#10b981', downColor: '#ef4444', noChangeColor: '#8a96ad' }
-        }
+        grid: { horizontal: { color: '#161d2d' }, vertical: { color: '#161d2d' } },
+        candle: { bar: { upColor: '#10b981', downColor: '#ef4444', noChangeColor: '#8a96ad' } }
       });
       klineChart.createIndicator({ name: 'EMA', calcParams: [50, 200] }, true, { id: 'candle_pane' });
       klineIndPanes.KDJ = klineChart.createIndicator('KDJ', false);
@@ -421,11 +443,7 @@
       }).observe(document.getElementById('kline_chart_container'));
     }
 
-    function klineDraw(overlayName) {
-      if (!klineChart) return;
-      klineChart.createOverlay(overlayName);
-    }
-
+    function klineDraw(name) { if (klineChart) klineChart.createOverlay(name); }
     function klineClearDrawings() {
       if (!klineChart) return;
       klineChart.removeOverlay();
@@ -436,22 +454,11 @@
       if (!klineChart) return;
       const btn = document.getElementById('btnInd' + name);
       if (isMain) {
-        if (btn.classList.contains('active')) {
-          klineChart.removeIndicator('candle_pane', name);
-          btn.classList.remove('active');
-        } else {
-          klineChart.createIndicator({ name: 'EMA', calcParams: [50, 200] }, true, { id: 'candle_pane' });
-          btn.classList.add('active');
-        }
+        if (btn.classList.contains('active')) { klineChart.removeIndicator('candle_pane', name); btn.classList.remove('active'); }
+        else { klineChart.createIndicator({ name: 'EMA', calcParams: [50, 200] }, true, { id: 'candle_pane' }); btn.classList.add('active'); }
       } else {
-        if (klineIndPanes[name]) {
-          klineChart.removeIndicator(klineIndPanes[name], name);
-          klineIndPanes[name] = null;
-          btn.classList.remove('active');
-        } else {
-          klineIndPanes[name] = klineChart.createIndicator(name, false);
-          btn.classList.add('active');
-        }
+        if (klineIndPanes[name]) { klineChart.removeIndicator(klineIndPanes[name], name); klineIndPanes[name] = null; btn.classList.remove('active'); }
+        else { klineIndPanes[name] = klineChart.createIndicator(name, false); btn.classList.add('active'); }
       }
     }
 
@@ -459,20 +466,13 @@
       if (!klineChart || !plan || !latestCandles.length) return;
       klineChart.removeOverlay({ groupId: 'trade_plan' });
       const lastTs = latestCandles[latestCandles.length - 1].time * 1000;
-
       const addKLine = (price, color) => {
         klineChart.createOverlay({
-          name: 'priceLine',
-          groupId: 'trade_plan',
-          lock: true,
+          name: 'priceLine', groupId: 'trade_plan', lock: true,
           points: [{ timestamp: lastTs, value: Number(price.toFixed(decimals)) }],
-          styles: {
-            line: { color, size: 2, style: 'dashed' },
-            text: { color: '#ffffff', backgroundColor: color }
-          }
+          styles: { line: { color, size: 2, style: 'dashed' }, text: { color: '#ffffff', backgroundColor: color } }
         });
       };
-
       addKLine(plan.entry, '#3b82f6');
       addKLine(plan.sl, '#ef4444');
       addKLine(plan.tp1, '#10b981');
@@ -484,22 +484,20 @@
       if (!klineChart || !latestCandles.length) return;
       klineChart.setPriceVolumePrecision(currentAsset.decimals, 2);
       klineChart.applyNewData(latestCandles.map(c => ({
-        timestamp: c.time * 1000,
-        open: c.open, high: c.high, low: c.low, close: c.close, volume: 1
+        timestamp: c.time * 1000, open: c.open, high: c.high, low: c.low, close: c.close, volume: 1
       })));
       if (currentPlan) drawKLineTradeLines(currentPlan, currentAsset.decimals);
     }
 
-    // 3. Switch Chart Modes (Algo, KLineChart, TradingView, Split)
+    // 3. Switch Chart Modes
     function switchChartMode(mode) {
       currentMode = mode;
       const chartArea = document.querySelector('.chart-area');
       chartArea.classList.toggle('split-mode', mode === 'split');
 
-      document.getElementById('btnModeAlgo').classList.toggle('active', mode === 'algo');
-      document.getElementById('btnModeKLine').classList.toggle('active', mode === 'kline');
-      document.getElementById('btnModeTV').classList.toggle('active', mode === 'tv');
-      document.getElementById('btnModeSplit').classList.toggle('active', mode === 'split');
+      ['Algo', 'KLine', 'TV', 'Split'].forEach(m => {
+        document.getElementById('btnMode' + m).classList.toggle('active', mode === m.toLowerCase());
+      });
 
       document.getElementById('algo_chart_wrapper').style.display = (mode === 'algo' || mode === 'split') ? 'block' : 'none';
       document.getElementById('kline_chart_wrapper').style.display = mode === 'kline' ? 'flex' : 'none';
@@ -512,42 +510,172 @@
         loadTVChart();
       } else if (mode === 'split') {
         loadTVChart();
-        setTimeout(() => {
-          chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
-          chart.timeScale().fitContent();
-        }, 60);
+        setTimeout(() => { chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight }); chart.timeScale().fitContent(); }, 60);
       } else {
-        setTimeout(() => {
-          chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight });
-          chart.timeScale().fitContent();
-        }, 60);
+        setTimeout(() => { chart.applyOptions({ width: algoEl.clientWidth, height: algoEl.clientHeight }); chart.timeScale().fitContent(); }, 60);
       }
     }
 
     function loadTVChart() {
       document.getElementById('tv_chart_container').innerHTML = '';
       new TradingView.widget({
-        autosize: true,
-        symbol: currentAsset.tvSymbol,
-        interval: currentTF,
-        timezone: "Asia/Bangkok",
-        theme: "dark",
-        style: "1",
-        locale: "en",
-        toolbar_bg: "#111622",
-        enable_publishing: false,
-        hide_side_toolbar: false,
-        allow_symbol_change: true,
-        studies: ["MASimple@tv-basicstudies"],
+        autosize: true, symbol: currentAsset.tvSymbol, interval: currentTF,
+        timezone: "Asia/Bangkok", theme: "dark", style: "1", locale: "en",
+        toolbar_bg: "#111622", enable_publishing: false, hide_side_toolbar: false,
+        allow_symbol_change: true, studies: ["MASimple@tv-basicstudies"],
         container_id: "tv_chart_container"
       });
     }
 
-    // Draw Auto Entry, SL, TP Lines on Algo Chart + KLineChart
+    // 4. Auto Hit Point Checker (Entry, SL, TP1, TP2, TP3) & Auto Journal
+    function resetHitTags() {
+      ['tagEntry', 'tagSL', 'tagTP1', 'tagTP2', 'tagTP3'].forEach(id => {
+        document.getElementById(id).classList.remove('show');
+      });
+      const banner = document.getElementById('hitBanner');
+      banner.className = 'hit-banner';
+    }
+
+    function startTrackingTrade(plan) {
+      resetHitTags();
+      if (!plan) {
+        trackedTrade = null;
+        document.getElementById('hitStatusText').textContent = 'SCANNING...';
+        document.getElementById('hitStatusText').style.color = 'var(--amber)';
+        return;
+      }
+      // បើមាន Trade កំពុង Active លើគូប្រាក់ដដែល កុំទាន់លុបចោល
+      if (trackedTrade && trackedTrade.sym === currentAsset.id && trackedTrade.state === 'ACTIVE') return;
+
+      trackedTrade = {
+        sym: currentAsset.id,
+        dir: plan.dir,
+        entry: plan.entry,
+        sl: plan.sl,
+        tp1: plan.tp1,
+        tp2: plan.tp2,
+        tp3: plan.tp3,
+        state: 'WAITING',
+        logged: false,
+        hitTP1: false, hitTP2: false, hitTP3: false
+      };
+      document.getElementById('hitStatusText').textContent = '⏳ WAITING ENTRY';
+      document.getElementById('hitStatusText').style.color = 'var(--amber)';
+    }
+
+    function checkHitPoints(high, low) {
+      if (!trackedTrade || trackedTrade.sym !== currentAsset.id || trackedTrade.state === 'CLOSED') return;
+      const t = trackedTrade;
+      const banner = document.getElementById('hitBanner');
+      const txt = document.getElementById('hitStatusText');
+
+      // ពិនិត្យប៉ះ Entry
+      if (t.state === 'WAITING') {
+        const touchedEntry = (low <= t.entry && high >= t.entry) ||
+          (t.dir === 'BUY' && low <= t.entry) ||
+          (t.dir === 'SELL' && high >= t.entry);
+        if (touchedEntry) {
+          t.state = 'ACTIVE';
+          document.getElementById('tagEntry').classList.add('show');
+          banner.className = 'hit-banner active';
+          txt.textContent = '👈 ENTRY HIT (ACTIVE)';
+          txt.style.color = 'var(--blue)';
+          playAlertSound();
+        }
+      }
+
+      // ពិនិត្យប៉ះ SL ឬ TP ពេល Trade កំពុង Active
+      if (t.state === 'ACTIVE') {
+        const hitSL = t.dir === 'BUY' ? low <= t.sl : high >= t.sl;
+        const hitTP1 = t.dir === 'BUY' ? high >= t.tp1 : low <= t.tp1;
+        const hitTP2 = t.dir === 'BUY' ? high >= t.tp2 : low <= t.tp2;
+        const hitTP3 = t.dir === 'BUY' ? high >= t.tp3 : low <= t.tp3;
+
+        if (hitSL && !t.hitTP1) {
+          t.state = 'CLOSED';
+          document.getElementById('tagSL').classList.add('show');
+          banner.className = 'hit-banner loss';
+          txt.textContent = '❌ SL HIT (LOSS)';
+          txt.style.color = 'var(--red)';
+          if (!t.logged) {
+            t.logged = true;
+            autoLogJournal(t.sym, t.dir, t.entry, 'LOSS', 'SL');
+            playAlertSound();
+          }
+          return;
+        }
+
+        if (hitTP1 && !t.hitTP1) {
+          t.hitTP1 = true;
+          document.getElementById('tagTP1').classList.add('show');
+          banner.className = 'hit-banner win';
+          txt.textContent = '✅ TP1 HIT (WIN)';
+          txt.style.color = 'var(--green)';
+          if (!t.logged) {
+            t.logged = true;
+            autoLogJournal(t.sym, t.dir, t.entry, 'WIN', 'TP1');
+            playAlertSound();
+          }
+        }
+        if (hitTP2 && !t.hitTP2) {
+          t.hitTP2 = true;
+          document.getElementById('tagTP2').classList.add('show');
+          txt.textContent = '✅ TP2 HIT (WIN)';
+        }
+        if (hitTP3 && !t.hitTP3) {
+          t.hitTP3 = true;
+          t.state = 'CLOSED';
+          document.getElementById('tagTP3').classList.add('show');
+          txt.textContent = '🏆 TP3 HIT (FULL WIN)';
+        }
+      }
+    }
+
+    function autoLogJournal(sym, dir, entry, result, target) {
+      const logs = JSON.parse(localStorage.getItem('auto_algo_journal') || '[]');
+      logs.unshift({
+        sym, dir,
+        entry: Number(entry).toFixed(currentAsset.decimals),
+        result, target,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      localStorage.setItem('auto_algo_journal', JSON.stringify(logs.slice(0, 30)));
+      renderJournal();
+    }
+
+    function clearJournal() {
+      if (!confirm('តើអ្នកចង់លុបប្រវត្តិ Win/Loss ទាំងអស់មែនទេ?')) return;
+      localStorage.removeItem('auto_algo_journal');
+      renderJournal();
+    }
+
+    function renderJournal() {
+      const logs = JSON.parse(localStorage.getItem('auto_algo_journal') || '[]');
+      const wins = logs.filter(l => l.result === 'WIN').length;
+      const losses = logs.filter(l => l.result === 'LOSS').length;
+      const total = wins + losses;
+      const rate = total > 0 ? Math.round((wins / total) * 100) : 0;
+
+      document.getElementById('statWin').textContent = wins;
+      document.getElementById('statLoss').textContent = losses;
+      document.getElementById('statRate').textContent = rate + '%';
+
+      document.getElementById('journalList').innerHTML = logs.length
+        ? logs.slice(0, 8).map(l => `
+            <div class="journal-item">
+              <span><strong style="color:${l.dir==='BUY'?'var(--green)':'var(--red)'}">${l.dir}</strong> ${l.sym} @ ${l.entry}</span>
+              <span class="${l.result==='WIN'?'j-win':'j-loss'}">${l.result} (${l.target}) • ${l.time}</span>
+            </div>
+          `).join('')
+        : '<div style="font-size:11px; color:var(--text-muted); margin-top:6px;">រង់ចាំតម្លៃប៉ះ TP ឬ SL ដើម្បីកត់ត្រាស្វ័យប្រវត្តិ...</div>';
+    }
+
+    // 5. Draw Trade Lines
     function drawTradeLines(plan, decimals) {
       priceLines.forEach(l => candleSeries.removePriceLine(l));
       priceLines = [];
-      if (!plan) return;
+      if (klineChart) klineChart.removeOverlay({ groupId: 'trade_plan' });
+      if (!plan || plan.dir === 'WAIT') return;
 
       const addLine = (price, color, title, style) => {
         const line = candleSeries.createPriceLine({
@@ -558,7 +686,7 @@
         priceLines.push(line);
       };
 
-      addLine(plan.entry, '#3b82f6', `ENTRY (${plan.dir})`, LightweightCharts.LineStyle.Dashed);
+      addLine(plan.entry, '#3b82f6', `👈 ENTRY (${plan.dir})`, LightweightCharts.LineStyle.Dashed);
       addLine(plan.sl, '#ef4444', 'STOP LOSS', LightweightCharts.LineStyle.Solid);
       addLine(plan.tp1, '#10b981', 'TP 1 (1:1.5)', LightweightCharts.LineStyle.Dotted);
       addLine(plan.tp2, '#10b981', 'TP 2 (1:2.5)', LightweightCharts.LineStyle.Dashed);
@@ -607,6 +735,10 @@
       chart.timeScale().fitContent();
 
       if (klineChart) syncKLineData();
+
+      // ពិនិត្យ Hit Point លើទៀនចុងក្រោយ
+      const lastBar = candles[candles.length - 1];
+      checkHitPoints(lastBar.high, lastBar.low);
     }
 
     function playAlertSound() {
@@ -621,7 +753,7 @@
       } catch (e) {}
     }
 
-    // 4. Call Backend Auto Indicator (/api/quant)
+    // 6. Backend Auto Indicator (/api/quant)
     async function runBackendQuant() {
       const btn = document.getElementById('btnQuantRun');
       const oldText = btn.textContent;
@@ -641,7 +773,6 @@
         const p = data.plan;
         const ind = data.indicators;
         const dec = currentAsset.decimals;
-
         const minScore = parseInt(document.getElementById('inpMinScore')?.value) || 70;
         const isValid = p.score >= minScore;
 
@@ -688,10 +819,9 @@
           ? `<span style="color:var(--green)">${ind.rsi.toFixed(1)} (Bullish)</span>`
           : `<span style="color:var(--red)">${ind.rsi.toFixed(1)} (Bearish)</span>`;
 
+        startTrackingTrade(currentPlan);
         renderAlgoChart(data.candles, currentPlan, dec);
         updateRiskCalc();
-        if (isValid) playAlertSound();
-        if (p.score >= 75) playAlertSound();
       } catch (err) {
         alert('បញ្ហា Auto Indicator៖ ' + err.message);
       } finally {
@@ -700,7 +830,7 @@
       }
     }
 
-    // 5. Call Backend Gemini AI (/api/analyze)
+    // 7. Backend Gemini AI (/api/analyze)
     async function runBackendAI() {
       const btn = document.getElementById('btnAiRun');
       const oldText = btn.textContent;
@@ -740,6 +870,8 @@
           document.getElementById('aiCautionText').innerHTML = p.caution;
           document.getElementById('aiCautionBox').style.display = 'block';
         }
+        trackedTrade = null;
+        startTrackingTrade(currentPlan);
         drawTradeLines(currentPlan, dec);
         updateRiskCalc();
         playAlertSound();
@@ -751,7 +883,7 @@
       }
     }
 
-    // 6. Real-Time Live Feed (Binance WebSocket + 30s Auto-Refresh for XAUUSD/Forex)
+    // 8. Real-Time Live Feed & Hit Point Monitor
     function startLiveFeed() {
       if (liveWS) { liveWS.close(); liveWS = null; }
       if (currentAsset.id === 'BTCUSD' || currentAsset.id === 'ETHUSD') {
@@ -771,6 +903,7 @@
               timestamp: k.t, open: bar.open, high: bar.high, low: bar.low, close: bar.close, volume: parseFloat(k.v)
             });
           }
+          checkHitPoints(bar.high, bar.low);
         };
       }
     }
@@ -781,7 +914,7 @@
       }
     }, 30000);
 
-    // 7. Watchlist, Risk Calc & Journal
+    // 9. Watchlist & Risk Calc
     function renderWatchlist() {
       const container = document.getElementById('watchlistContainer');
       container.innerHTML = '';
@@ -790,6 +923,7 @@
         div.className = 'watch-item' + (asset.id === currentAsset.id ? ' active' : '');
         div.onclick = () => {
           currentAsset = asset;
+          trackedTrade = null;
           renderWatchlist();
           if (currentMode === 'tv' || currentMode === 'split') loadTVChart();
           runBackendQuant().then(() => startLiveFeed());
@@ -810,34 +944,11 @@
         document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentTF = btn.dataset.tf;
+        trackedTrade = null;
         if (currentMode === 'tv' || currentMode === 'split') loadTVChart();
         runBackendQuant().then(() => startLiveFeed());
       });
     });
-    // លុបបន្ទាត់ចាស់ជានិច្ច ហើយគូសថ្មីតែពេលមាន Setup គ្រប់លក្ខខណ្ឌ (Score >= Min%)
-    function drawTradeLines(plan, decimals) {
-      priceLines.forEach(l => candleSeries.removePriceLine(l));
-      priceLines = [];
-      if (klineChart) klineChart.removeOverlay({ groupId: 'trade_plan' });
-      if (!plan || plan.dir === 'WAIT') return;
-
-      const addLine = (price, color, title, style) => {
-        const line = candleSeries.createPriceLine({
-          price: Number(price.toFixed(decimals)),
-          color, lineWidth: 2, lineStyle: style,
-          axisLabelVisible: true, title
-        });
-        priceLines.push(line);
-      };
-
-      addLine(plan.entry, '#3b82f6', `ENTRY (${plan.dir})`, LightweightCharts.LineStyle.Dashed);
-      addLine(plan.sl, '#ef4444', 'STOP LOSS', LightweightCharts.LineStyle.Solid);
-      addLine(plan.tp1, '#10b981', 'TP 1 (1:1.5)', LightweightCharts.LineStyle.Dotted);
-      addLine(plan.tp2, '#10b981', 'TP 2 (1:2.5)', LightweightCharts.LineStyle.Dashed);
-      addLine(plan.tp3, '#059669', 'TP 3 (1:4.0)', LightweightCharts.LineStyle.Dotted);
-
-      if (klineChart) drawKLineTradeLines(plan, decimals);
-    }
 
     function updateRiskCalc() {
       if (!currentPlan) return;
@@ -854,31 +965,10 @@
       document.getElementById('outLot').textContent = Math.max(0.01, lot).toFixed(2);
     }
 
-    function saveToJournal() {
-      if (!currentPlan) return;
-      const logs = JSON.parse(localStorage.getItem('algo_journal') || '[]');
-      logs.unshift({
-        sym: currentAsset.id, dir: currentPlan.dir,
-        entry: currentPlan.entry.toFixed(currentAsset.decimals),
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      });
-      localStorage.setItem('algo_journal', JSON.stringify(logs.slice(0, 6)));
-      renderJournal();
-    }
-
-    function renderJournal() {
-      const logs = JSON.parse(localStorage.getItem('algo_journal') || '[]');
-      document.getElementById('journalList').innerHTML = logs.length
-        ? logs.map(l => `<div class="journal-item"><span><strong style="color:${l.dir==='BUY'?'var(--green)':'var(--red)'}">${l.dir}</strong> ${l.sym} @ ${l.entry}</span><span>${l.time}</span></div>`).join('')
-        : '<div style="font-size:11px; color:var(--text-muted); margin-top:4px;">មិនទាន់មានកំណត់ត្រាទេ។</div>';
-    }
-
     // Init
     renderWatchlist();
     renderJournal();
     runBackendQuant().then(() => startLiveFeed());
-
-    
   </script>
 </body>
 </html>
