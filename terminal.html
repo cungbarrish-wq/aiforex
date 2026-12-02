@@ -268,8 +268,16 @@
     <!-- Right: Trade Plan & Risk Calculator -->
     <aside class="sidebar-right">
       <div class="panel-title">
+       <div class="panel-title">
         <span>Strategy Engine</span>
-        <span id="planSymbolLabel" style="color: var(--blue);">XAUUSD</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <label style="font-size:10px; color:var(--text-muted);">Min%:</label>
+          <input type="number" id="inpMinScore" value="70" min="0" max="100" step="5"
+            style="width:48px; background:var(--bg-main); border:1px solid var(--border); color:#fff; border-radius:4px; padding:2px 4px; font-size:11px; text-align:center;"
+            onchange="runBackendQuant()" />
+          <span id="planSymbolLabel" style="color: var(--blue);">XAUUSD</span>
+        </div>
+      </div>
       </div>
 
       <div class="plan-body">
@@ -634,7 +642,10 @@
         const ind = data.indicators;
         const dec = currentAsset.decimals;
 
-        currentPlan = p;
+        const minScore = parseInt(document.getElementById('inpMinScore')?.value) || 70;
+        const isValid = p.score >= minScore;
+
+        currentPlan = isValid ? p : null;
         document.getElementById('ovSym').textContent = currentAsset.id;
         document.getElementById('ovEma50').textContent = ind.ema50.toFixed(dec);
         document.getElementById('ovEma200').textContent = ind.ema200.toFixed(dec);
@@ -643,17 +654,25 @@
 
         document.getElementById('planSymbolLabel').textContent = currentAsset.id;
         document.getElementById('scoreText').textContent = `${p.score}/100`;
-        document.getElementById('signalBias').textContent = p.bias;
 
         const badge = document.getElementById('signalBadge');
-        badge.textContent = p.dir;
-        badge.className = 'badge ' + (p.dir === 'BUY' ? 'badge-buy' : 'badge-sell');
-
-        document.getElementById('valEntry').textContent = p.entry.toFixed(dec);
-        document.getElementById('valSL').textContent = p.sl.toFixed(dec);
-        document.getElementById('valTP1').textContent = p.tp1.toFixed(dec);
-        document.getElementById('valTP2').textContent = p.tp2.toFixed(dec);
-        document.getElementById('valTP3').textContent = p.tp3.toFixed(dec);
+        if (isValid) {
+          document.getElementById('signalBias').textContent = p.bias;
+          badge.textContent = p.dir;
+          badge.className = 'badge ' + (p.dir === 'BUY' ? 'badge-buy' : 'badge-sell');
+          document.getElementById('valEntry').textContent = p.entry.toFixed(dec);
+          document.getElementById('valSL').textContent = p.sl.toFixed(dec);
+          document.getElementById('valTP1').textContent = p.tp1.toFixed(dec);
+          document.getElementById('valTP2').textContent = p.tp2.toFixed(dec);
+          document.getElementById('valTP3').textContent = p.tp3.toFixed(dec);
+        } else {
+          document.getElementById('signalBias').textContent = `រង់ចាំពិន្ទុ ≥ ${minScore}%`;
+          badge.textContent = 'WAIT';
+          badge.className = 'badge badge-wait';
+          ['valEntry', 'valSL', 'valTP1', 'valTP2', 'valTP3'].forEach(id => {
+            document.getElementById(id).textContent = '--';
+          });
+        }
         document.getElementById('valATR').textContent = ind.atr.toFixed(dec);
 
         document.getElementById('stEma').innerHTML = p.entry > ind.ema50
@@ -669,8 +688,9 @@
           ? `<span style="color:var(--green)">${ind.rsi.toFixed(1)} (Bullish)</span>`
           : `<span style="color:var(--red)">${ind.rsi.toFixed(1)} (Bearish)</span>`;
 
-        renderAlgoChart(data.candles, p, dec);
+        renderAlgoChart(data.candles, currentPlan, dec);
         updateRiskCalc();
+        if (isValid) playAlertSound();
         if (p.score >= 75) playAlertSound();
       } catch (err) {
         alert('បញ្ហា Auto Indicator៖ ' + err.message);
@@ -794,6 +814,30 @@
         runBackendQuant().then(() => startLiveFeed());
       });
     });
+    // លុបបន្ទាត់ចាស់ជានិច្ច ហើយគូសថ្មីតែពេលមាន Setup គ្រប់លក្ខខណ្ឌ (Score >= Min%)
+    function drawTradeLines(plan, decimals) {
+      priceLines.forEach(l => candleSeries.removePriceLine(l));
+      priceLines = [];
+      if (klineChart) klineChart.removeOverlay({ groupId: 'trade_plan' });
+      if (!plan || plan.dir === 'WAIT') return;
+
+      const addLine = (price, color, title, style) => {
+        const line = candleSeries.createPriceLine({
+          price: Number(price.toFixed(decimals)),
+          color, lineWidth: 2, lineStyle: style,
+          axisLabelVisible: true, title
+        });
+        priceLines.push(line);
+      };
+
+      addLine(plan.entry, '#3b82f6', `ENTRY (${plan.dir})`, LightweightCharts.LineStyle.Dashed);
+      addLine(plan.sl, '#ef4444', 'STOP LOSS', LightweightCharts.LineStyle.Solid);
+      addLine(plan.tp1, '#10b981', 'TP 1 (1:1.5)', LightweightCharts.LineStyle.Dotted);
+      addLine(plan.tp2, '#10b981', 'TP 2 (1:2.5)', LightweightCharts.LineStyle.Dashed);
+      addLine(plan.tp3, '#059669', 'TP 3 (1:4.0)', LightweightCharts.LineStyle.Dotted);
+
+      if (klineChart) drawKLineTradeLines(plan, decimals);
+    }
 
     function updateRiskCalc() {
       if (!currentPlan) return;
@@ -833,6 +877,8 @@
     renderWatchlist();
     renderJournal();
     runBackendQuant().then(() => startLiveFeed());
+
+    
   </script>
 </body>
 </html>
